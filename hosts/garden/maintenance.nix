@@ -120,17 +120,11 @@ in
   environment.systemPackages = [ garden-update ];
 
   ############################################################
-  # Mises à jour NixOS hebdomadaires (sans redémarrage automatique)
+  # Pas d'auto-upgrade local : comin déploie main (hosts/garden/comin.nix).
+  # L'ancien autoUpgrade reconstruisait depuis /etc/nixos (copie périmée) et
+  # écrasait le déploiement comin (Teable/Actual arrêtés le 2026-11-29).
   ############################################################
-  system.autoUpgrade = {
-    enable = true;
-    flake = "/etc/nixos#garden";
-    flags = [ "--update-input" "nixpkgs" "--update-input" "nixpkgs-unstable" "--no-write-lock-file" ];
-    dates = "Sun 03:30";
-    randomizedDelaySec = "15min";
-    allowReboot = false;
-    operation = "switch";
-  };
+  system.autoUpgrade.enable = false;
 
   ############################################################
   # Mises à jour des conteneurs (digest épinglé, test de santé, retour arrière)
