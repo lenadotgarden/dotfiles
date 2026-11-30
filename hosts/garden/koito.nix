@@ -24,41 +24,15 @@ let
           - ${dataDir}/config:/etc/koito:rw
         environment:
           - TZ=Europe/Paris
-          - KOITO_DATABASE_URL=postgres://koito:''${POSTGRES_PASSWORD}@koito-db:5432/koito?sslmode=disable
+          - KOITO_SQLITE_ENABLED=true
           - KOITO_DEFAULT_USERNAME=admin
           - KOITO_DEFAULT_PASSWORD=''${KOITO_ADMIN_PASSWORD}
           - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port}
-        networks:
-          - koito
-        depends_on:
-          koito-db:
-            condition: service_healthy
-      koito-db:
-        image: postgres:16
-        restart: always
-        volumes:
-          - ${dataDir}/db:/var/lib/postgresql/data:rw
-        environment:
-          - TZ=Europe/Paris
-          - POSTGRES_DB=koito
-          - POSTGRES_USER=koito
-          - POSTGRES_PASSWORD=''${POSTGRES_PASSWORD}
-        networks:
-          - koito
-        healthcheck:
-          test: ["CMD-SHELL", "pg_isready -U koito -d koito"]
-          interval: 10s
-          timeout: 3s
-          retries: 5
-    networks:
-      koito:
-        name: koito-network
-        driver: bridge
-  '';
+   '';
 in
 {
   ############################################################
-  # Koito (scrobbler ListenBrainz-compatible, remplace Maloja) + synchro Last.fm.
+  # Koito (scrobbler ListenBrainz-compatible, SQLite, remplace Maloja) + synchro Last.fm.
   # koito-lastfm-sync : 1er passage = import de tout l'historique Last.fm,
   # ensuite relève les nouvelles écoutes toutes les 2 min.
   # Accès : Traefik (koito.lena.sh), même protection que Teable.
@@ -136,14 +110,15 @@ in
   # Sauvegarde nocturne : dump Postgres -> Storage Box, 14 jours.
   systemd.services.koito-backup = {
     description = "Sauvegarde Koito vers la Storage Box";
-    path = [ docker pkgs.gzip pkgs.coreutils pkgs.findutils pkgs.util-linux ];
+    path = [ pkgs.sqlite pkgs.gzip pkgs.coreutils pkgs.findutils pkgs.util-linux ];
     serviceConfig = { Type = "oneshot"; };
     script = ''
       set -eu
       mountpoint -q /mnt/hermes
       install -d ${backupDir}
       d=$(date +%F)
-      docker exec koito-koito-db-1 pg_dump -U koito koito | gzip > ${backupDir}/koito-db-$d.sql.gz
+      f=$(find ${dataDir}/config -maxdepth 2 \( -name "*.db" -o -name "*.sqlite*" \) | head -1)
+      if [ -n "$f" ]; then sqlite3 "$f" ".backup '${backupDir}/koito-$d.sqlite'"; fi
       find ${backupDir} -name 'koito-*' -mtime +14 -delete
     '';
   };
