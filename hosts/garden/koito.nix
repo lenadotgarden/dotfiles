@@ -25,6 +25,8 @@ let
         environment:
           - TZ=Europe/Paris
           - KOITO_SQLITE_ENABLED=true
+          # MusicBrainz coupé : trop lent/instable pour l'import de 22 000 écoutes (pas d'alias d'artistes)
+          - KOITO_DISABLE_MUSICBRAINZ=true
           - KOITO_DEFAULT_USERNAME=admin
           - KOITO_DEFAULT_PASSWORD=''${KOITO_ADMIN_PASSWORD}
           - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port}
