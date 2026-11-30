@@ -81,6 +81,8 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       TimeoutStartSec = 900;
+      Restart = "on-failure"; # DNS pas encore prêt au premier démarrage
+      RestartSec = 60;
       ExecStartPre = pkgs.writeShellScript "tubehaus-pre" ''
         # sans la Storage Box, on ne crée surtout pas /mnt/hermes en local
         mountpoint -q /mnt/hermes
