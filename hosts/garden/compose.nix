@@ -1,6 +1,6 @@
 { config, lib, pkgs, ... }:
 {
-  imports = [ ./vikunja.nix ./actual.nix ./teable.nix ./koito.nix ];
+  imports = [ ./vikunja.nix ./actual.nix ./teable.nix ./koito.nix ./tubehaus.nix ];
 
   ############################################################
   # Stack Docker (remplace Dokploy) : un docker-compose par service dans /srv/garden/<nom>
