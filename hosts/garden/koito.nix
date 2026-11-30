@@ -100,6 +100,8 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       TimeoutStartSec = 900;
+      Restart = "on-failure";
+      RestartSec = 30;
       ExecStart = "${docker}/bin/docker compose -p koito --env-file ${secretDir}/env -f ${composeFile} up -d --remove-orphans";
       ExecStop = "${docker}/bin/docker compose -p koito --env-file ${secretDir}/env -f ${composeFile} down";
     };
@@ -108,6 +110,7 @@ in
   systemd.services.koito-lastfm-sync = {
     description = "Last.fm -> Koito (import + synchro)";
     after = [ "koito.service" "network-online.target" ];
+    requires = [ "koito.service" ];
     wants = [ "network-online.target" ];
     environment = {
       KOITO_URL = "http://172.30.0.1:${toString port}";
