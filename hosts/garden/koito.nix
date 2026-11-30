@@ -16,6 +16,8 @@ let
       koito:
         image: gabehf/koito:latest
         restart: always
+        logging:
+          driver: journald
         ports:
           - "172.30.0.1:${toString port}:4110"
         volumes:
