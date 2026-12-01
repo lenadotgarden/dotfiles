@@ -196,6 +196,12 @@
         };
         timeout = 60;
       };
+      # UI Skills (ui-skills.com) : registre de skills de design engineers, MCP HTTP
+      # public sans authentification. Outils : list_skills, get_skill (lecture seule).
+      settings.mcp_servers.ui-skills = {
+        url = "https://www.ui-skills.com/mcp";
+        timeout = 60;
+      };
       # Second budget Actual : micro-entreprise (même serveur, autre Sync ID, autre cache local).
       settings.mcp_servers.actual-micro = {
         command = "npx";
