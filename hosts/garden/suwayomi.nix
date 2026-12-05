@@ -229,7 +229,7 @@ in
       install -d ${backupDir}
       tar czf ${backupDir}/suwayomi-$(date +%F).tar.gz -C ${dataDir} --exclude=files/downloads files
       tar czf ${backupDir}/syncyomi-$(date +%F).tar.gz -C ${syncDir} config
-      find ${backupDir} \\( -name 'suwayomi-*' -o -name 'syncyomi-*' \\) -mtime +14 -delete
+      find ${backupDir} \( -name 'suwayomi-*' -o -name 'syncyomi-*' \) -mtime +14 -delete
     '';
   };
   systemd.timers.suwayomi-backup = {
