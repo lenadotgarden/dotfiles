@@ -8,6 +8,9 @@ let
   # Le gros (chapitres téléchargés en .cbz) : Storage Box Hetzner (chiffrée).
   dlDir = "/mnt/hermes/suwayomi/downloads";
   backupDir = "/mnt/hermes/backups/suwayomi";
+  syncPort = 4571;
+  syncHost = "sync.lena.sh";
+  syncDir = "/mnt/storage2/.garden-data/syncyomi";
   docker = config.virtualisation.docker.package;
   # uid/gid de l'utilisateur hermes = propriétaire du montage Storage Box (rclone --uid/--gid)
   uid = "10000:10000";
@@ -35,10 +38,40 @@ let
           EXTENSION_STORES: '["https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json"]'
           UPDATE_INTERVAL: "12"
           JAVA_TOOL_OPTIONS: "-Xmx1g"
+          # contournement Cloudflare (sinon "Cloudflare bypass currently disabled")
+          FLARESOLVERR_ENABLED: "true"
+          FLARESOLVERR_URL: http://flaresolverr:8191
+          FLARESOLVERR_RESPONSE_AS_FALLBACK: "true"
+        depends_on:
+          - flaresolverr
         volumes:
           # l'ordre compte : downloads d'abord (sinon ignoré)
           - ${dlDir}:/home/suwayomi/.local/share/Tachidesk/downloads
           - ${dataDir}/files:/home/suwayomi/.local/share/Tachidesk
+      flaresolverr:
+        image: ghcr.io/flaresolverr/flaresolverr:latest
+        restart: unless-stopped
+        mem_limit: 1g
+        environment:
+          TZ: Europe/Paris
+          LOG_LEVEL: info
+        logging:
+          driver: journald
+  '';
+
+  syncComposeFile = pkgs.writeText "syncyomi-compose.yml" ''
+    services:
+      syncyomi:
+        image: ghcr.io/syncyomi/syncyomi:latest
+        restart: unless-stopped
+        logging:
+          driver: journald
+        environment:
+          TZ: Europe/Paris
+        ports:
+          - "172.30.0.1:${toString syncPort}:8282"
+        volumes:
+          - ${syncDir}/config:/config
   '';
 
   kiyomiCompose = pkgs.writeText "kiyomi-compose.yml" ''
@@ -74,6 +107,8 @@ in
   ############################################################
 
   systemd.tmpfiles.rules = [
+    "d ${syncDir} 0755 root root -"
+    "d ${syncDir}/config 0755 root root -"
     "d ${dataDir} 0755 root root -"
     "d ${dataDir}/files 0750 10000 10000 -"
     "d ${dataDir}/kiyomi-cache 0750 10000 10000 -"
@@ -102,6 +137,27 @@ in
       '';
       ExecStart = "${docker}/bin/docker compose -p suwayomi -f ${composeFile} up -d --remove-orphans";
       ExecStop = "${docker}/bin/docker compose -p suwayomi -f ${composeFile} down";
+    };
+  };
+
+  # SyncYomi : serveur de synchro (bibliothèque + progression) pour Mihon/TachiyomiSY.
+  # Base SQLite sur le 2e volume, sauvegardée la nuit avec celle de Suwayomi.
+  systemd.services.syncyomi = {
+    description = "SyncYomi (docker compose)";
+    after = [ "docker.service" "garden-docker-network.service" "mnt-storage2.mount" ];
+    requires = [ "docker.service" ];
+    unitConfig.RequiresMountsFor = [ "/mnt/storage2" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ docker pkgs.coreutils ];
+    environment.HOME = "/root";
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      TimeoutStartSec = 900;
+      Restart = "on-failure";
+      RestartSec = 60;
+      ExecStart = "${docker}/bin/docker compose -p syncyomi -f ${syncComposeFile} up -d --remove-orphans";
+      ExecStop = "${docker}/bin/docker compose -p syncyomi -f ${syncComposeFile} down";
     };
   };
 
@@ -172,7 +228,8 @@ in
       mountpoint -q /mnt/hermes
       install -d ${backupDir}
       tar czf ${backupDir}/suwayomi-$(date +%F).tar.gz -C ${dataDir} --exclude=files/downloads files
-      find ${backupDir} -name 'suwayomi-*' -mtime +14 -delete
+      tar czf ${backupDir}/syncyomi-$(date +%F).tar.gz -C ${syncDir} config
+      find ${backupDir} \\( -name 'suwayomi-*' -o -name 'syncyomi-*' \\) -mtime +14 -delete
     '';
   };
   systemd.timers.suwayomi-backup = {
@@ -180,7 +237,7 @@ in
     timerConfig = { OnCalendar = "*-*-* 04:15:00"; Persistent = true; };
   };
 
-  networking.firewall.interfaces.br-proxy.allowedTCPPorts = [ port ];
+  networking.firewall.interfaces.br-proxy.allowedTCPPorts = [ port syncPort ];
 
   system.activationScripts.traefikSuwayomiRoute = ''
     if [ -d /srv/garden/traefik/dynamic ]; then
@@ -210,6 +267,37 @@ in
                   - url: http://172.30.0.1:${toString port}
                 passHostHeader: true
       ''} /srv/garden/traefik/dynamic/suwayomi.yml
+    fi
+  '';
+
+  system.activationScripts.traefikSyncyomiRoute = ''
+    if [ -d /srv/garden/traefik/dynamic ]; then
+      ${pkgs.coreutils}/bin/install -m 0644 ${pkgs.writeText "syncyomi.yml" ''
+        http:
+          routers:
+            syncyomi-router:
+              rule: Host(`${syncHost}`)
+              service: syncyomi-service
+              entryPoints:
+                - web
+              middlewares:
+                - redirect-to-https
+            syncyomi-router-secure:
+              rule: Host(`${syncHost}`)
+              service: syncyomi-service
+              entryPoints:
+                - websecure
+              tls:
+                certResolver: letsencrypt
+              middlewares:
+                - netbird-only
+          services:
+            syncyomi-service:
+              loadBalancer:
+                servers:
+                  - url: http://172.30.0.1:${toString syncPort}
+                passHostHeader: true
+      ''} /srv/garden/traefik/dynamic/syncyomi.yml
     fi
   '';
 }
