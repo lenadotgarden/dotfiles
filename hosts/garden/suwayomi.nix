@@ -8,7 +8,6 @@ let
   # Le gros (chapitres téléchargés en .cbz) : Storage Box Hetzner (chiffrée).
   dlDir = "/mnt/hermes/suwayomi/downloads";
   backupDir = "/mnt/hermes/backups/suwayomi";
-  secretDir = "/var/lib/suwayomi-secret";
   docker = config.virtualisation.docker.package;
   # uid/gid de l'utilisateur hermes = propriétaire du montage Storage Box (rclone --uid/--gid)
   uid = "10000:10000";
@@ -26,11 +25,10 @@ let
           driver: journald
         ports:
           - "172.30.0.1:${toString port}:4567"
-        env_file:
-          - ${secretDir}/env
         environment:
           TZ: Europe/Paris
-          AUTH_MODE: basic_auth
+          # pas de mot de passe : accès tailnet seulement (Traefik netbird-only)
+          AUTH_MODE: none
           # .cbz obligatoire pour Kiyomi
           DOWNLOAD_AS_CBZ: "true"
           # dépôt d'extensions Keiyoushi (Mihon)
@@ -81,30 +79,11 @@ in
     "d ${dataDir}/kiyomi-cache 0750 10000 10000 -"
   ];
 
-  systemd.services.suwayomi-secret = {
-    description = "Génère le mot de passe Suwayomi";
-    before = [ "suwayomi.service" ];
-    requiredBy = [ "suwayomi.service" ];
-    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-    script = ''
-      install -d -m 0755 ${secretDir}
-      if [ ! -s ${secretDir}/env ]; then
-        umask 077
-        pw=$(${pkgs.openssl}/bin/openssl rand -hex 12)
-        printf 'AUTH_USERNAME=lena\nAUTH_PASSWORD=%s\n' "$pw" > ${secretDir}/env
-        printf '%s' "$pw" > ${secretDir}/admin-password
-      fi
-      # lisible par l'agent Hermes pour te le communiquer
-      chgrp hermes ${secretDir}/admin-password 2>/dev/null || true
-      chmod 0640 ${secretDir}/admin-password
-    '';
-  };
-
   systemd.services.suwayomi = {
     description = "Suwayomi (docker compose)";
     # Wants (pas Requires) pour la Storage Box : injoignable ne doit pas bloquer le boot.
-    after = [ "docker.service" "suwayomi-secret.service" "garden-docker-network.service" "mnt-storage2.mount" "rclone-hermes-mount.service" ];
-    requires = [ "docker.service" "suwayomi-secret.service" ];
+    after = [ "docker.service" "garden-docker-network.service" "mnt-storage2.mount" "rclone-hermes-mount.service" ];
+    requires = [ "docker.service" ];
     wants = [ "rclone-hermes-mount.service" ];
     unitConfig.RequiresMountsFor = [ "/mnt/storage2" ];
     wantedBy = [ "multi-user.target" ];
@@ -166,16 +145,15 @@ in
     description = "Suwayomi -> MangaDex (chapitres lus)";
     after = [ "suwayomi.service" "network-online.target" ];
     wants = [ "network-online.target" ];
-    unitConfig.ConditionPathExists = [ mangadexEnv "${secretDir}/env" ];
+    unitConfig.ConditionPathExists = mangadexEnv;
     environment = {
       SUWAYOMI_URL = "http://172.30.0.1:${toString port}";
-      SUWAYOMI_USER = "lena";
       STATE_DIR = "/var/lib/suwayomi-mangadex-sync";
     };
     serviceConfig = {
       Type = "oneshot";
       StateDirectory = "suwayomi-mangadex-sync";
-      EnvironmentFile = [ mangadexEnv "${secretDir}/env" ];
+      EnvironmentFile = mangadexEnv;
       ExecStart = "${pkgs.python3}/bin/python3 -I ${./suwayomi-mangadex-sync.py}";
     };
   };
