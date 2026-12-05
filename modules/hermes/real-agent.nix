@@ -62,6 +62,10 @@
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
+    sops.secrets."agentvideo/token" = {
+      owner = "hermes"; mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."tailscale/api_key" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
@@ -104,6 +108,8 @@
         ACTUAL_PASSWORD=${config.sops.placeholder."actual/password"}
         # MCP Teable (jeton d'accès personnel, variable TEABLE_API_KEY de mcp_servers.teable.env).
         TEABLE_API_KEY=${config.sops.placeholder."teable/token"}
+        # MCP Agent Video (outil de Neo pour Trash), header Authorization de mcp_servers.agentvideo.
+        AGENTVIDEO_TOKEN=${config.sops.placeholder."agentvideo/token"}
       '';
     };
 
@@ -201,6 +207,13 @@
       settings.mcp_servers.ui-skills = {
         url = "https://www.ui-skills.com/mcp";
         timeout = 60;
+      };
+      # Agent Video (outil de Neo, reserve a l'ecosysteme Trash) : MCP HTTP streamable.
+      # Le "/" final est obligatoire (sinon 307). Token via sops, jamais en clair.
+      settings.mcp_servers.agentvideo = {
+        url = "https://www.agent-video.com/api/mcp/";
+        headers.Authorization = "Bearer \${AGENTVIDEO_TOKEN}";
+        timeout = 300;
       };
       # Second budget Actual : micro-entreprise (même serveur, autre Sync ID, autre cache local).
       settings.mcp_servers.actual-micro = {
