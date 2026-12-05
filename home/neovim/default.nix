@@ -1,6 +1,10 @@
 { pkgs, ... }:
 
 {
+  # Modules Lua maison (home/neovim/lua/*.lua) : écriture en cartes + calendrier des daily notes
+  xdg.configFile."nvim/lua/branch.lua".source = ./lua/branch.lua;
+  xdg.configFile."nvim/lua/daily_calendar.lua".source = ./lua/daily_calendar.lua;
+
   programs.neovim = {
     enable = true;
     defaultEditor = true;
@@ -741,6 +745,16 @@
             lilypond_preview(vim.fn.expand("%:p:r") .. ".pdf", true)
           end, { buffer = true, silent = true, desc = "Ouvrir/mettre au premier plan le PDF LilyPond" })
         end,
+      })
+
+      -- Écriture en cartes (headings déplaçables, folds, toggle) : lua/branch.lua
+      require("branch").setup()
+
+      -- Calendrier des daily notes (même emplacement que obsidian.nvim) : lua/daily_calendar.lua
+      require("daily_calendar").setup({
+        vault = "~/Garden",
+        folder = "4 Journal",
+        format = "%Y/%m/%Y-%m-%d %a",
       })
     '';
   };
