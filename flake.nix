@@ -279,7 +279,7 @@
       flake = {
         homeConfigurations."MacOS" = inputs.home-manager.lib.homeManagerConfiguration {
           pkgs = import nixpkgs { system = "aarch64-darwin"; };
-          extraSpecialArgs = { inherit inputs; niriPackage = null; };
+          extraSpecialArgs = { inherit inputs; niriPackage = null; withWayland = false; };
           modules = [ ./home/macos.nix ];
         };
 
