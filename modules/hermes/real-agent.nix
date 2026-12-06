@@ -25,13 +25,14 @@
   ############################################################
   flake.modules.nixos."hermes-real-agent" = { config, lib, pkgs, ... }:
     let
-      # Route "petites tâches" : DeepSeek 4.1 flash (API DeepSeek, modèle
-      # `deepseek-flash`). Sert aux tâches internes qui n'ont pas besoin de
+      # Route "petites tâches" : DeepSeek V4.1 Flash servi par synthetic.new
+      # (API compatible OpenAI, clé SYNTHETIC_API_KEY). Sert aux tâches internes qui n'ont pas besoin de
       # l'orchestrateur (compression, titres, classifieur d'approbation, MCP,
       # triage/décomposition Kanban, routeur de groupe, ...).
       auxFlash = {
-        provider = "deepseek";
-        model = "deepseek-flash";
+        base_url = "https://api.synthetic.new/openai/v1";
+        api_key = "\${SYNTHETIC_API_KEY}";
+        model = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
       };
     in
     {
@@ -42,6 +43,10 @@
     sops.secrets."hermes/dashboard_basic_auth_secret" = { owner = "hermes"; mode = "0400"; };
     sops.secrets."hermes/excalidash_api_key" = { owner = "hermes"; mode = "0400"; };
     sops.secrets."discord/bot_token" = { owner = "hermes"; mode = "0400"; };
+    sops.secrets."synthetic/api_key" = {
+      owner = "hermes"; mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."paperless/api_key" = {
       owner = "hermes"; mode = "0400";
       # Sans sopsFile explicite, sops.secrets résout contre le sopsFile par
@@ -85,6 +90,7 @@
       restartUnits = [ "hermes-agent.service" "hermes-backend.service" ];
       content = ''
         DEEPSEEK_API_KEY=${config.sops.placeholder."hermes/deepseek_api_key"}
+        SYNTHETIC_API_KEY=${config.sops.placeholder."synthetic/api_key"}
         TELEGRAM_BOT_TOKEN=${config.sops.placeholder."hermes/telegram_bot_token"}
         TELEGRAM_ALLOWED_USERS=5077790394
         HERMES_DASHBOARD_BASIC_AUTH_USERNAME=lena
@@ -271,8 +277,9 @@
             {
               name = "fast";
               description = "Rapide et pas cher : recherches simples, résumés, extractions, petites éditions.";
-              provider = "deepseek";
-              model = "deepseek-flash";
+              base_url = "https://api.synthetic.new/openai/v1";
+              api_key = "\${SYNTHETIC_API_KEY}";
+              model = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
             }
             {
               name = "balanced";
