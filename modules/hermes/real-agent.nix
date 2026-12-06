@@ -50,7 +50,7 @@
       # (seul fichier sops que hermes-git-propose peut toucher).
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
-    sops.secrets."vikunja/mcp_token" = {
+    sops.secrets."opentodo/mcp_token" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
@@ -102,8 +102,8 @@
         # (agent.secret_scope.get_secret, qui retombe sur os.environ en mono-profil) :
         # jamais écrit en clair dans config.yaml ni dans le store Nix.
         PAPERLESS_API_KEY=${config.sops.placeholder."paperless/api_key"}
-        # Idem pour le MCP Vikunja (header Authorization de mcp_servers.vikunja).
-        VIKUNJA_MCP_TOKEN=${config.sops.placeholder."vikunja/mcp_token"}
+        # Idem pour le MCP OpenTodo (header Authorization de mcp_servers.opentodo).
+        OPENTODO_MCP_TOKEN=${config.sops.placeholder."opentodo/mcp_token"}
         # MCP Actual Budget (variable ACTUAL_PASSWORD de mcp_servers.actual.env).
         ACTUAL_PASSWORD=${config.sops.placeholder."actual/password"}
         # MCP Teable (jeton d'accès personnel, variable TEABLE_API_KEY de mcp_servers.teable.env).
@@ -168,12 +168,12 @@
         };
         timeout = 60;
       };
-      # Vikunja (tasks.lena.sh) en MCP officiel (intégré depuis la 2.7.0), en HTTP
-      # sur l'adresse locale (Traefik/NetBird-only répond 403 à garden lui-même).
-      # Token en lecture + écriture, jamais en clair : résolu depuis l'environnement.
-      settings.mcp_servers.vikunja = {
-        url = "http://localhost:3456/api/v2/mcp";
-        headers.Authorization = "Bearer \${VIKUNJA_MCP_TOKEN}";
+      # OpenTodo (tasks.lena.sh) en MCP officiel intégré (/mcp, HTTP streamable),
+      # sur l'adresse locale (Traefik/Tailscale-only répond 403 à garden lui-même).
+      # Token de scope agent (lecture + écriture), jamais en clair : résolu depuis l'environnement.
+      settings.mcp_servers.opentodo = {
+        url = "http://localhost:3130/mcp";
+        headers.Authorization = "Bearer \${OPENTODO_MCP_TOKEN}";
         timeout = 60;
       };
       # Actual Budget (budget.lena.sh) en MCP communautaire (s-stefanov/actual-mcp),
