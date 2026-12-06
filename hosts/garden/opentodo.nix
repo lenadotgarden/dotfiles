@@ -121,4 +121,11 @@ in
       ''} /srv/garden/traefik/dynamic/tasks.yml
     fi
   '';
+
+  # Nettoyage de l'ancien Vikunja (données, secret de session). Sans effet
+  # une fois les dossiers disparus.
+  system.activationScripts.removeVikunja = ''
+    ${pkgs.coreutils}/bin/rm -rf /var/lib/vikunja /var/lib/private/vikunja /var/lib/vikunja-secret
+    ${pkgs.coreutils}/bin/rm -f /srv/garden/traefik/dynamic/vikunja.yml
+  '';
 }
