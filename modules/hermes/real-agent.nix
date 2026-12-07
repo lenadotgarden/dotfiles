@@ -284,8 +284,9 @@
             {
               name = "balanced";
               description = "Tâches courantes : rédaction, analyse moyenne, plusieurs étapes.";
-              provider = "deepseek";
-              model = "deepseek-chat";
+              base_url = "https://api.synthetic.new/openai/v1";
+              api_key = "\${SYNTHETIC_API_KEY}";
+              model = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
             }
             {
               name = "deep";
