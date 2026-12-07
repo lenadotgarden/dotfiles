@@ -77,7 +77,7 @@ in
   systemd.tmpfiles.rules = [
     "d ${dataDir} 0755 root root -"
     "d ${dataDir}/assets 0755 root root -"
-    "d ${dataDir}/cache 0755 root root -"
+    "d ${dataDir}/cache 0755 999 999 -"
   ];
 
   systemd.services.teable-secret = {
