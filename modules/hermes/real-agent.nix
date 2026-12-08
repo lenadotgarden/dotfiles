@@ -284,9 +284,8 @@
             {
               name = "balanced";
               description = "Tâches courantes : rédaction, analyse moyenne, plusieurs étapes.";
-              base_url = "https://api.synthetic.new/openai/v1";
-              api_key = "\${SYNTHETIC_API_KEY}";
-              model = "hf:deepseek-ai/DeepSeek-V4.1-Flash-1017";
+              provider = "claude-subscription-directsdk-experimental";
+              model = "sonnet";
             }
             {
               name = "deep";
