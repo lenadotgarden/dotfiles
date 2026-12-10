@@ -3,7 +3,7 @@
 let
   port = 3130;
   hostname = "tasks.lena.sh"; # même nom que l'ancien Vikunja : DNS et certificat déjà en place
-  version = "1.16.0";
+  version = "1.18.0";
   # Données sur le volume Oracle (le disque de boot est presque plein).
   dataDir = "/mnt/storage2/.garden-data/opentodo";
   backupDir = "/mnt/hermes/backups/opentodo"; # Storage Box Hetzner (chiffré)
@@ -15,7 +15,7 @@ let
     inherit version;
     src = pkgs.fetchurl {
       url = "https://github.com/OpenTodoApp/OpenTodo/releases/download/v${version}/opentodo-linux-arm64";
-      hash = "sha256-hQXVsZ82ZbQ/3nNA8iNXOFpXD5D524L2yE20CuP7Wuo=";
+      hash = "sha256-76CpuJbc+fhYd7h+ZOTd5a4rpdpzXDp4lhCP3Aakcho=";
     };
     dontUnpack = true;
     installPhase = ''
