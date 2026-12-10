@@ -55,6 +55,10 @@
       # (seul fichier sops que hermes-git-propose peut toucher).
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
+    sops.secrets."opentodo/agent_token" = {
+      owner = "hermes"; mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."opentodo/mcp_token" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
@@ -110,6 +114,8 @@
         PAPERLESS_API_KEY=${config.sops.placeholder."paperless/api_key"}
         # Idem pour le MCP OpenTodo (header Authorization de mcp_servers.opentodo).
         OPENTODO_MCP_TOKEN=${config.sops.placeholder."opentodo/mcp_token"}
+        # Compte agent OpenTodo (assignation de tâches), mcp_servers.opentodo_agent.
+        OPENTODO_AGENT_TOKEN=${config.sops.placeholder."opentodo/agent_token"}
         # MCP Actual Budget (variable ACTUAL_PASSWORD de mcp_servers.actual.env).
         ACTUAL_PASSWORD=${config.sops.placeholder."actual/password"}
         # MCP Teable (jeton d'accès personnel, variable TEABLE_API_KEY de mcp_servers.teable.env).
@@ -180,6 +186,13 @@
       settings.mcp_servers.opentodo = {
         url = "http://localhost:3130/mcp";
         headers.Authorization = "Bearer \${OPENTODO_MCP_TOKEN}";
+        timeout = 60;
+      };
+      # Compte agent OpenTodo ("Hermès", scope agent limité aux projets choisis) : tâches
+      # qui lui sont assignées, commentaires. Complète mcp_servers.opentodo.
+      settings.mcp_servers.opentodo_agent = {
+        url = "http://localhost:3130/mcp";
+        headers.Authorization = "Bearer \${OPENTODO_AGENT_TOKEN}";
         timeout = 60;
       };
       # Actual Budget (budget.lena.sh) en MCP communautaire (s-stefanov/actual-mcp),
