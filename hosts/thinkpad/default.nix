@@ -11,6 +11,7 @@
     ./hardware-configuration.nix
     ./users.nix
     ./power.nix
+    ./opentodo.nix
     ../../core/wayland.nix # Noctalia + sway or mango (flake.nix `compositor`)
   ];
 
