@@ -87,7 +87,7 @@ in
       mountpoint -q /mnt/hermes
       d=$(date +%F-%H)
       install -d ${backupDir}/$d
-      docker exec grist python3 - <<'PY'
+      docker exec -i grist python3 - <<'PY'
 import glob, os, sqlite3
 os.makedirs('/tmp/gb', exist_ok=True)
 for f in glob.glob('/persist/docs/*.grist'):
