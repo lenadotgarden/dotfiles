@@ -25,7 +25,6 @@ let
         environment:
           - TZ=Europe/Paris
           - APP_HOME_URL=https://${hostname}
-          - GRIST_SINGLE_ORG=lilac
           - GRIST_DEFAULT_EMAIL=lena@lena.sh
           - GRIST_SANDBOX_FLAVOR=pyodide
           - GRIST_ORG_IN_PATH=false
