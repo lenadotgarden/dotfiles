@@ -27,7 +27,7 @@ let
           - APP_HOME_URL=https://${hostname}
           - GRIST_DEFAULT_EMAIL=lena@lena.sh
           - GRIST_SANDBOX_FLAVOR=pyodide
-          - GRIST_ORG_IN_PATH=false
+          - GRIST_ORG_IN_PATH=true
           - GRIST_IN_SERVICE=true
         networks:
           - grist
