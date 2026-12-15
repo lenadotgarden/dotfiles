@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
 let
-  port = 3120;
+  port = 3140;
   hostname = "grist.lena.sh";
   # Live copy of the Grist documents: local disk (SQLite needs a real POSIX fs).
   # Treated as a disposable cache, the reference copy is the hourly backup on the Storage Box.
