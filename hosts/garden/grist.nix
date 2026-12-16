@@ -48,6 +48,7 @@ let
           - HOST=0.0.0.0
           - PORT=3150
           - LILAC_ENV=/run/lilac.env
+          - LILAC_BUILD=2026-12-16-ux-v1
           - GRIST_URL=http://grist:8484
         depends_on:
           - grist
