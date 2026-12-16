@@ -18,13 +18,14 @@ let
         restart: always
         ports:
           - "172.30.0.1:${toString port}:8484"
+          - "100.95.31.43:${toString port}:8484"
         volumes:
           - ${dataDir}/persist:/persist:rw
         env_file:
           - ${secretDir}/env
         environment:
           - TZ=Europe/Paris
-          - APP_HOME_URL=https://${hostname}
+          - APP_HOME_URL=http://${hostname}:${toString port}
           - GRIST_DEFAULT_EMAIL=lena@lena.sh
           - GRIST_SANDBOX_FLAVOR=pyodide
           - GRIST_ORG_IN_PATH=true
@@ -62,7 +63,7 @@ in
 
   systemd.services.grist = {
     description = "Grist (docker compose)";
-    after = [ "docker.service" "grist-secret.service" "garden-docker-network.service" "mnt-storage2.mount" ];
+    after = [ "docker.service" "tailscaled.service" "grist-secret.service" "garden-docker-network.service" "mnt-storage2.mount" ];
     requires = [ "docker.service" "grist-secret.service" ];
     unitConfig.RequiresMountsFor = [ "/mnt/storage2" ];
     wantedBy = [ "multi-user.target" ];
