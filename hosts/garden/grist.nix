@@ -32,6 +32,27 @@ let
           - GRIST_IN_SERVICE=true
         networks:
           - grist
+      lilac-studio:
+        image: node:22-alpine
+        container_name: lilac-studio
+        restart: always
+        working_dir: /app
+        command: ["node", "server.js"]
+        ports:
+          - "100.95.31.43:3150:3150"
+        volumes:
+          - /var/lib/hermes/work/lilac/studio:/app:ro
+          - /var/lib/hermes/.hermes/secrets/grist.env:/run/lilac.env:ro
+        environment:
+          - TZ=Europe/Paris
+          - HOST=0.0.0.0
+          - PORT=3150
+          - LILAC_ENV=/run/lilac.env
+          - GRIST_URL=http://grist:8484
+        depends_on:
+          - grist
+        networks:
+          - grist
     networks:
       grist:
         name: grist-network
