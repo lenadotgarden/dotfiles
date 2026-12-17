@@ -50,7 +50,7 @@ let
           - PORT=3150
           - LILAC_ENV=/run/lilac.env
           - CALDAV_ENV=/run/radicale.env
-          - LILAC_BUILD=2026-12-17-v5b
+          - LILAC_BUILD=2026-12-17-v6
           - GRIST_URL=http://grist:8484
         depends_on:
           - grist
