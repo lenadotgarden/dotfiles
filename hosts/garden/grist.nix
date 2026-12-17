@@ -43,21 +43,26 @@ let
         volumes:
           - /var/lib/hermes/work/lilac/studio:/app:ro
           - /var/lib/hermes/.hermes/secrets/grist.env:/run/lilac.env:ro
+          - /var/lib/hermes/.hermes/secrets/radicale.env:/run/radicale.env:ro
         environment:
           - TZ=Europe/Paris
           - HOST=0.0.0.0
           - PORT=3150
           - LILAC_ENV=/run/lilac.env
-          - LILAC_BUILD=2026-12-17-v4
+          - CALDAV_ENV=/run/radicale.env
+          - LILAC_BUILD=2026-12-17-v5
           - GRIST_URL=http://grist:8484
         depends_on:
           - grist
         networks:
           - grist
+          - proxy
     networks:
       grist:
         name: grist-network
         driver: bridge
+      proxy:
+        external: true
   '';
 in
 {
