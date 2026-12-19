@@ -83,7 +83,8 @@ in
       Group = "hermes";
       # Optional file (the "-"): without it the server still starts, tokens come from `lilac-server token create`.
       EnvironmentFile = "-${envFile}";
-      ExecStartPre = waitTailnet;
+      # "+" = run this one outside the sandbox: `ip` needs AF_NETLINK, which RestrictAddressFamilies denies.
+      ExecStartPre = "+${waitTailnet}";
       ExecStart = start;
       Restart = "on-failure";
       RestartSec = 5;
