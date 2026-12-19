@@ -234,6 +234,27 @@
         headers.Authorization = "Bearer \${AGENTVIDEO_TOKEN}";
         timeout = 300;
       };
+      # Fern (hosts/garden/fern.nix) en MCP stdio : processus enfant `main.ts mcp`, qui ouvre
+      # la même base SQLite que le service fern (WAL) avec la portée du jeton lu dans
+      # --token-file. Le fichier est créé par Léna (`fern-cli token create`, voir
+      # docs/DEPLOY.md de fern-app), jamais dans le dépôt. FERN_DB / FERN_VAULT doivent
+      # rester identiques à hosts/garden/fern.nix. Le stdio est préféré à /mcp en HTTP :
+      # le jeton est relu à chaque démarrage depuis le fichier, sans repasser par sops
+      # ni par un redémarrage de la passerelle.
+      settings.mcp_servers.fern = {
+        command = "${pkgs.nodejs_26}/bin/node";
+        args = [
+          "/var/lib/fern/app/apps/server/src/main.ts"
+          "mcp"
+          "--token-file"
+          "/var/lib/hermes/.hermes/secrets/fern-mcp.token"
+        ];
+        env = {
+          FERN_DB = "/var/lib/fern/data/fern.sqlite";
+          FERN_VAULT = "/opt/vault";
+        };
+        timeout = 60;
+      };
       # Second budget Actual : micro-entreprise (même serveur, autre Sync ID, autre cache local).
       settings.mcp_servers.actual-micro = {
         command = "npx";
@@ -310,7 +331,20 @@
         };
       };
 
-      environmentFiles = [ config.sops.templates."hermes-real-agent.env".path ];
+      # API server OpenAI-compatible + /v1/runs de Hermes, pour Fern (hosts/garden/fern.nix).
+      # LOOPBACK SEULEMENT : 127.0.0.1:8642, jamais 0.0.0.0. Hermes refuse de démarrer
+      # l'API server sans clé forte (API_SERVER_KEY >= 16 caractères, même en loopback) ;
+      # la clé vient de hermes-api.env (hors dépôt, créé à la main, copie de FERN_HERMES_KEY
+      # de fern.env). Lue au démarrage de la passerelle : /restart nécessaire.
+      environment = {
+        API_SERVER_ENABLED = "true";
+        API_SERVER_HOST = "127.0.0.1";
+        API_SERVER_PORT = "8642";
+      };
+      environmentFiles = [
+        config.sops.templates."hermes-real-agent.env".path
+        "/var/lib/hermes/.hermes/secrets/hermes-api.env"
+      ];
       backend = {
         mode = "dashboard";
         host = "0.0.0.0";
@@ -332,6 +366,11 @@
     # DirectSDK - sans ça la passerelle répond "Could not find ... 'claude'"
     # après chaque redémarrage, malgré un `claude auth login` déjà fait.
     systemd.services.hermes-agent.path = [ "/var/lib/hermes/.local" "/run/current-system/sw" ];
+
+    # Le MCP Fern (stdio) tourne comme enfant de la passerelle, donc dans son bac à sable
+    # (ProtectSystem=strict) : il doit pouvoir écrire dans /var/lib/fern (base SQLite
+    # et son WAL). Le préfixe "-" tolère un dossier encore absent au démarrage.
+    systemd.services.hermes-agent.serviceConfig.ReadWritePaths = [ "-/var/lib/fern" ];
 
     # Le script d'activation du module (hermes-agent-setup) force `chmod 2770`
     # sur /var/lib/hermes/.hermes à CHAQUE switch. Or le groupe `hermes`
