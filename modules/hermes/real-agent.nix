@@ -63,6 +63,10 @@
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
+    sops.secrets."lilac/mcp_token" = {
+      owner = "hermes"; mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."teable/token" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
@@ -114,6 +118,8 @@
         PAPERLESS_API_KEY=${config.sops.placeholder."paperless/api_key"}
         # Idem pour le MCP OpenTodo (header Authorization de mcp_servers.opentodo).
         OPENTODO_MCP_TOKEN=${config.sops.placeholder."opentodo/mcp_token"}
+        # MCP Lilac (suivi d'habitudes, scope write), header Authorization de mcp_servers.lilac.
+        LILAC_MCP_TOKEN=${config.sops.placeholder."lilac/mcp_token"}
         # Compte agent OpenTodo (assignation de tâches), mcp_servers.opentodo_agent.
         OPENTODO_AGENT_TOKEN=${config.sops.placeholder."opentodo/agent_token"}
         # MCP Actual Budget (variable ACTUAL_PASSWORD de mcp_servers.actual.env).
@@ -183,6 +189,13 @@
       # OpenTodo (tasks.lena.sh) en MCP officiel intégré (/mcp, HTTP streamable),
       # sur l'adresse locale (Traefik/Tailscale-only répond 403 à garden lui-même).
       # Token de scope agent (lecture + écriture), jamais en clair : résolu depuis l'environnement.
+      # Lilac (suivi d'habitudes, API+MCP maison, hosts/garden/lilac.nix) en MCP HTTP streamable,
+      # sur l'IP Tailscale de garden (le service n'écoute que là). Token scope write, jamais en clair.
+      settings.mcp_servers.lilac = {
+        url = "http://100.95.31.43:3170/mcp";
+        headers.Authorization = "Bearer \${LILAC_MCP_TOKEN}";
+        timeout = 60;
+      };
       settings.mcp_servers.opentodo = {
         url = "http://localhost:3130/mcp";
         headers.Authorization = "Bearer \${OPENTODO_MCP_TOKEN}";
