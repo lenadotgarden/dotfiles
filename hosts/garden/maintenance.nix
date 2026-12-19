@@ -187,4 +187,27 @@ in
       IdentityFile ${config.sops.secrets."media/storagebox_ssh_key".path}
       StrictHostKeyChecking accept-new
   '';
+
+  # Rapport d'espace disque lisible par l'agent Hermes (le disque / est à
+  # ~97 %, les gros consommateurs sont dans des dossiers root).
+  systemd.services.garden-disk-report = {
+    description = "Rapport d'usage disque pour Hermes";
+    path = [ pkgs.coreutils pkgs.findutils pkgs.gawk ];
+    serviceConfig = { Type = "oneshot"; };
+    script = ''
+      out=/var/lib/hermes/disk-report.txt
+      {
+        date
+        df -h /
+        du -xh --max-depth=2 /var /srv /root /home /opt 2>/dev/null | sort -rh | head -40
+        echo "--- plus gros fichiers"
+        find / -xdev -type f -size +200M -printf '%s %p\n' 2>/dev/null | sort -rn | head -20
+      } > "$out.tmp"
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+    '';
+  };
+  systemd.timers.garden-disk-report = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "2min"; OnCalendar = "hourly"; };
+  };
 }
