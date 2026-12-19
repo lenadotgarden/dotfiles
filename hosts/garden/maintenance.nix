@@ -210,4 +210,22 @@ in
     wantedBy = [ "timers.target" ];
     timerConfig = { OnBootSec = "2min"; OnCalendar = "hourly"; };
   };
+
+  # Les builds Rust de Lilac (agent Hermes) laissent 2,5 Go dans .target :
+  # purge quand aucun build ne tourne (toutes les 20 min).
+  systemd.services.hermes-target-clean = {
+    description = "Purge work/lilac-app/.target hors build";
+    path = [ pkgs.coreutils pkgs.procps ];
+    serviceConfig = { Type = "oneshot"; User = "hermes"; };
+    script = ''
+      if pgrep -x -u hermes 'cargo|rustc|cc1|ld|tauri|wasm-pack|trunk' >/dev/null; then exit 0; fi
+      t=/var/lib/hermes/work/lilac-app/.target
+      [ -d "$t" ] && rm -rf "$t"/debug "$t"/aarch64-unknown-linux-musl "$t"/release "$t"/wasm-release "$t"/wasm32-unknown-unknown
+      exit 0
+    '';
+  };
+  systemd.timers.hermes-target-clean = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "20min"; };
+  };
 }
