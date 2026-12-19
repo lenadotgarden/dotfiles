@@ -49,8 +49,8 @@ let
           --addr 172.30.0.1:8060 \
           --htpasswd /run/webdav-share/htpasswd \
           --vfs-cache-mode writes \
-          --vfs-cache-max-size 4G \
-          --vfs-cache-max-age 48h \
+          --vfs-cache-max-size 1G \
+          --vfs-cache-max-age 12h \
           --buffer-size 32M \
           --sftp-concurrency 16 \
           --transfers 4 \
