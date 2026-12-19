@@ -113,7 +113,8 @@
     enable = true;
     listenAddress = "127.0.0.1";
     port = 9090;
-    retentionTime = "30d";
+    retentionTime = "10d";
+    extraFlags = [ "--storage.tsdb.retention.size=2GB" ];
     scrapeConfigs = [
       {
         job_name = "node";

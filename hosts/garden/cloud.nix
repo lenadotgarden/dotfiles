@@ -63,8 +63,8 @@ let
             --uid 0 --gid ${toString config.users.groups.${group}.gid} \
             --dir-perms ${dirMode} --file-perms 0660 \
             --vfs-cache-mode writes \
-            --vfs-cache-max-size 4G \
-            --vfs-cache-max-age 48h \
+            --vfs-cache-max-size 1G \
+            --vfs-cache-max-age 12h \
             --buffer-size 32M \
             --sftp-concurrency 16 \
             --transfers 4 \
