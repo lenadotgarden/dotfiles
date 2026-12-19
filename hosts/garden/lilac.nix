@@ -71,6 +71,9 @@ in
       LILAC_WEB_DIR = "${baseDir}/current/web";
       LILAC_TIMEZONE = "Europe/Paris";
       LILAC_BACKUP_KEEP = "30";
+      # DNS-rebinding guard (also checked on /mcp Origin) and a bound on the op log (a write replays the log).
+      LILAC_ALLOWED_HOSTS = "${tailnetIp}:${toString port},garden:${toString port}";
+      LILAC_MAX_OPS = "300000";
       LILAC_LOG_JSON = "1";
       RUST_LOG = "info";
     };
@@ -115,6 +118,8 @@ in
       CapabilityBoundingSet = "";
       AmbientCapabilities = "";
       UMask = "0077";
+      MemoryMax = "1G";
+      TasksMax = 512;
     };
   };
 
