@@ -21,6 +21,7 @@ let
           driver: journald
         ports:
           - "172.30.0.1:${toString port}:8000"
+          - "100.95.31.43:${toString port}:8000"
         volumes:
           - ${stateDir}/config:/readeck
           - ${stateDir}/db:/db
@@ -33,7 +34,7 @@ let
           - READECK_DATA_DIRECTORY=/data
           - READECK_DATABASE_SOURCE=sqlite3:/db/db.sqlite3
           - READECK_SECRET_KEY=''${READECK_SECRET_KEY}
-          - READECK_ALLOWED_HOSTS=${hostname},172.30.0.1
+          - READECK_ALLOWED_HOSTS=${hostname},172.30.0.1,100.95.31.43
   '';
 in
 {
@@ -65,7 +66,7 @@ in
 
   systemd.services.readeck = {
     description = "Readeck (docker compose)";
-    after = [ "docker.service" "readeck-secret.service" "garden-docker-network.service" "mnt-storage2.mount" "rclone-hermes-mount.service" ];
+    after = [ "tailscaled.service" "docker.service" "readeck-secret.service" "garden-docker-network.service" "mnt-storage2.mount" "rclone-hermes-mount.service" ];
     requires = [ "docker.service" "readeck-secret.service" ];
     wants = [ "rclone-hermes-mount.service" ];
     unitConfig.RequiresMountsFor = [ "/mnt/storage2" ];
