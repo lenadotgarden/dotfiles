@@ -1,6 +1,6 @@
 { config, lib, pkgs, ... }:
 {
-  imports = [ ./opentodo.nix ./actual.nix ./teable.nix ./grist.nix ./koito.nix ./tubehaus.nix ./suwayomi.nix ./lilac.nix ];
+  imports = [ ./opentodo.nix ./actual.nix ./teable.nix ./grist.nix ./koito.nix ./tubehaus.nix ./suwayomi.nix ./lilac.nix ./readeck.nix ];
 
   ############################################################
   # Stack Docker (remplace Dokploy) : un docker-compose par service dans /srv/garden/<nom>
