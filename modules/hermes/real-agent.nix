@@ -234,6 +234,14 @@
         };
         timeout = 60;
       };
+      # fal (génération d'images/vidéo/audio : Seedream, Nano Banana, FLUX...) en MCP
+      # HTTP distant, connexion OAuth (aucune clé API). Après le déploiement, Léna fait
+      # la connexion une fois : `hermes mcp login fal`. Facturation fal à l'usage.
+      settings.mcp_servers.fal = {
+        url = "https://mcp.fal.ai/mcp-relay";
+        auth = "oauth";
+        timeout = 120;
+      };
       # UI Skills (ui-skills.com) : registre de skills de design engineers, MCP HTTP
       # public sans authentification. Outils : list_skills, get_skill (lecture seule).
       settings.mcp_servers.ui-skills = {
