@@ -88,7 +88,9 @@ in
       LILAC_BACKUP_KEEP = "30";
       # DNS-rebinding guard (also checked on /mcp Origin) and a bound on the op log (a write replays the log).
       LILAC_ALLOWED_HOSTS = "${tailnetIp}:${toString port},garden:${toString port},${magicDns}:${toString httpsPort}";
-      LILAC_CORS_ORIGINS = "https://${magicDns}:${toString httpsPort}";
+      # tauri://localhost is the origin of the native iOS/macOS app (Tauri shell, bundled web app): without it WKWebView
+      # blocks every request to the server (docs/NATIVE.md in the lilac repo).
+      LILAC_CORS_ORIGINS = "https://${magicDns}:${toString httpsPort},tauri://localhost";
       # Advertised in /api/v1/meta: a page opened over plain http offers a button to its https twin (notifications need it).
       LILAC_PUBLIC_HTTPS_URL = "https://${magicDns}:${toString httpsPort}";
       LILAC_MAX_OPS = "300000";
