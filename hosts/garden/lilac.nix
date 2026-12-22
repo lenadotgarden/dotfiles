@@ -89,6 +89,8 @@ in
       # DNS-rebinding guard (also checked on /mcp Origin) and a bound on the op log (a write replays the log).
       LILAC_ALLOWED_HOSTS = "${tailnetIp}:${toString port},garden:${toString port},${magicDns}:${toString httpsPort}";
       LILAC_CORS_ORIGINS = "https://${magicDns}:${toString httpsPort}";
+      # Advertised in /api/v1/meta: a page opened over plain http offers a button to its https twin (notifications need it).
+      LILAC_PUBLIC_HTTPS_URL = "https://${magicDns}:${toString httpsPort}";
       LILAC_MAX_OPS = "300000";
       LILAC_LOG_JSON = "1";
       RUST_LOG = "info";
