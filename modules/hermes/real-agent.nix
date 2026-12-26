@@ -79,6 +79,13 @@
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
+    # Hermes API server (OpenAI-compatible, loopback only): its bearer key, also read by the Fern bridge
+    # (hosts/garden/fern-bridge.nix reads /run/secrets/hermes_api/server_key).
+    sops.secrets."hermes_api/server_key" = {
+      owner = "hermes";
+      mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."tailscale/api_key" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
@@ -128,6 +135,12 @@
         TEABLE_API_KEY=${config.sops.placeholder."teable/token"}
         # MCP Agent Video (outil de Neo pour Trash), header Authorization de mcp_servers.agentvideo.
         AGENTVIDEO_TOKEN=${config.sops.placeholder."agentvideo/token"}
+        # API server of the gateway (read at gateway start): loopback only, no CORS (no browser calls Hermes).
+        # Used by the Fern bridge (fern-hermes-bridge), docs/AGENTS-BRIDGE.md in the Fern repo.
+        API_SERVER_ENABLED=true
+        API_SERVER_HOST=127.0.0.1
+        API_SERVER_PORT=8642
+        API_SERVER_KEY=${config.sops.placeholder."hermes_api/server_key"}
       '';
     };
 
