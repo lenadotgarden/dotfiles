@@ -60,6 +60,8 @@ in
       TM_PUBLIC_URL = "https://${magicDns}:${toString httpsPort}";
       TM_TRUST_PROXY = "127.0.0.1";
       TM_LOG = "info";
+      # prints a one-time admin invite and a shared invite to the journal while none exist (idempotent)
+      TM_BOOTSTRAP_INVITES = "1";
       NODE_ENV = "production";
     };
     serviceConfig = {
