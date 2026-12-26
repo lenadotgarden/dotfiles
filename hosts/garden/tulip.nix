@@ -13,16 +13,26 @@ let
   magicDns = "garden.tail6e9c9b.ts.net";
   httpsPort = 8445;
 
-  # Static musl binary, put there by scripts/deploy-garden.sh from the tulip repo:
-  # releases/<timestamp>/{tulip-server,web}, `current` = relative symlink to the active release. The release
-  # directory is written by the deploy user (hermes) and only read by the service user.
+  # Static musl binary + web app, installed by ROOT from a tarball whose sha256 is pinned below, in this reviewed repo
+  # (security review r1, AUD-15): releases/<sha256>/{tulip-server,web}, `current` = relative symlink to the active
+  # release. Everything under baseDir that gets executed is root-owned and not writable by hermes or tulip: the agent
+  # user cannot replace the binary that holds the books. Compare lilac.nix, where hermes writes the release
+  # directory on purpose (fast deploys, no PR): for the books the safer variant was chosen, at the price of one
+  # merged PR per release (see docs/OPERATIONS.md, "Releases").
   baseDir = "/var/lib/tulip";
+  # hermes can only drop a candidate tarball here and touch the flags; it cannot make the installer accept it.
+  inboxDir = "${baseDir}/inbox";
+  flagDir = "${baseDir}/flags";
+  # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
+  # that changes this line (and nothing else), merged by Lena, deployed by comin. Empty = no release is accepted.
+  releaseSha256 = "";
   # Live SQLite file (WAL) on the local volume, never on the rclone/FUSE mount (WAL needs a POSIX fs with mmap and
   # fsync; the Storage Box mount has neither). Same choice as lilac, actual and opentodo. 0700 tulip: the books are
   # not readable by the agent user.
   dataDir = "/mnt/storage2/.garden-data/tulip";
   # Provisioned by hand once, 0600 tulip (see docs/OPERATIONS.md in the tulip repo): backup recipients (age public
-  # keys, one per line) and, optional, the Paperless token. Never in this public repo.
+  # keys, one per line) and, optional, the Paperless token and `backup-mac-key` (a random secret that signs the anchor
+  # of each backup: restore then detects a forged or rolled back backup). Never in this public repo.
   secretsDir = "/var/lib/tulip-secrets";
   # Offsite copy of the ALREADY ENCRYPTED backups (the server holds no age identity): Storage Box, written by root.
   offsiteDir = "/mnt/hermes/backups/tulip";
@@ -33,6 +43,7 @@ let
   useSops = false;
   ageFile =
     if useSops then config.sops.secrets."tulip/age_recipients".path else "${secretsDir}/age-recipients";
+  macKeyFile = "${secretsDir}/backup-mac-key";
   paperlessTokenFile =
     if useSops then config.sops.secrets."tulip/paperless_token".path else "${secretsDir}/paperless-token";
 
@@ -60,6 +71,10 @@ let
   # Optional integrations are switched on by the presence of their secret file, so the unit starts without them.
   start = pkgs.writeShellScript "tulip-start" ''
     set -eu
+    # optional: a secret that signs the anchor of every backup, so that a restore detects a forged or rolled back one
+    if [ -s ${macKeyFile} ]; then
+      export TULIP_BACKUP_MAC_KEY_FILE=${macKeyFile}
+    fi
     if [ -s ${paperlessTokenFile} ]; then
       export TULIP_PAPERLESS_URL=http://127.0.0.1:28981
       export TULIP_PAPERLESS_TOKEN_FILE=${paperlessTokenFile}
@@ -75,6 +90,46 @@ let
     ts=${config.services.tailscale.package}/bin/tailscale
     for _ in $(seq 1 60); do $ts status >/dev/null 2>&1 && break; sleep 1; done
     exec ${pkgs.coreutils}/bin/timeout 45 $ts serve --bg --yes --https=${toString httpsPort} http://127.0.0.1:${toString port}
+  '';
+
+  # Root installer: the only path from a tarball to `current`. It copies the candidate out of the hermes-owned inbox
+  # FIRST (no time-of-check/time-of-use swap), hashes the copy, refuses anything but the pinned hash, unpacks as root
+  # with no ownership or special files from the archive, checks the layout, makes it read-only for everyone, then
+  # flips `current` atomically and restarts the service. The previous release stays for a manual rollback.
+  install = pkgs.writeShellScript "tulip-install-release" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.gnutar pkgs.gzip pkgs.findutils pkgs.systemd ]}
+    umask 077
+    pin='${releaseSha256}'
+    cand=${inboxDir}/release.tar.gz
+    [ -f "$cand" ] || exit 0
+    if [ -z "$pin" ]; then echo "tulip: no release is pinned in hosts/garden/tulip.nix, refusing the inbox file" >&2; exit 1; fi
+    work=$(mktemp -d ${baseDir}/.install.XXXXXX)
+    trap 'rm -rf "$work"' EXIT
+    cp -- "$cand" "$work/r.tar.gz"
+    got=$(sha256sum "$work/r.tar.gz" | cut -d' ' -f1)
+    if [ "$got" != "$pin" ]; then
+      echo "tulip: inbox file is $got, the pinned release is $pin: refused" >&2
+      exit 1
+    fi
+    dest=${baseDir}/releases/$got
+    if [ ! -d "$dest" ]; then
+      mkdir "$work/x"
+      tar -xzf "$work/r.tar.gz" -C "$work/x" --no-same-owner --no-same-permissions --no-overwrite-dir
+      [ -x "$work/x/tulip-server" ] && [ -d "$work/x/web" ] || { echo "tulip: bad layout (need tulip-server and web/)" >&2; exit 1; }
+      if find "$work/x" \( -type l -o -type b -o -type c -o -type p \) | grep -q .; then echo "tulip: links or device files in the release" >&2; exit 1; fi
+      chown -R root:root "$work/x"
+      chmod -R u=rwX,go=rX "$work/x"
+      chmod 0755 "$work/x/tulip-server"
+      mv "$work/x" "$dest"
+    fi
+    ln -sfn "releases/$got" ${baseDir}/current.new
+    mv -T ${baseDir}/current.new ${baseDir}/current
+    rm -f "$cand"
+    # keep the five newest releases
+    ls -1dt ${baseDir}/releases/*/ | tail -n +6 | xargs -r rm -rf
+    systemctl restart tulip.service
+    echo "tulip: release $got installed"
   '';
 
   offsite = pkgs.writeShellScript "tulip-backup-offsite" ''
@@ -96,7 +151,8 @@ in
   ############################################################
   # Tulip: REST + MCP + sync + PDF/Factur-X, binaire statique natif, pas de docker.
   # Utilisateur systeme dedie `tulip` (les comptes ne sont PAS lisibles par l'agent hermes). hermes ne fait que
-  # deposer des releases dans ${baseDir}/releases (scripts/deploy-garden.sh) et ecrire restart.flag.
+  # deposer un candidat dans ${inboxDir} (installe par root seulement s'il porte le sha256 epingle ci-dessus) et ecrire
+  # les flags restart/stop.
   # Ecoute 127.0.0.1:${toString port}; acces tailnet en https via tailscale serve :${toString httpsPort}.
   ############################################################
 
@@ -104,9 +160,11 @@ in
   users.groups.tulip = { };
 
   systemd.tmpfiles.rules = [
-    # hermes writes releases, tulip reads them (group)
-    "d ${baseDir} 0750 hermes tulip -"
-    "d ${baseDir}/releases 0750 hermes tulip -"
+    # root owns the tree that is executed; hermes can write the inbox (a candidate, never trusted) and the flags only
+    "d ${baseDir} 0755 root root -"
+    "d ${baseDir}/releases 0755 root root -"
+    "d ${inboxDir} 0750 hermes root -"
+    "d ${flagDir} 0770 hermes root -"
     "d ${dataDir} 0700 tulip tulip -"
     "d ${dataDir}/backups 0700 tulip tulip -"
     "d ${secretsDir} 0700 tulip tulip -"
@@ -198,10 +256,10 @@ in
 
   # Restart / stop triggers the deploy user can pull without sudo (same as lilac).
   systemd.paths.tulip-restart = {
-    description = "Restart Tulip when a deploy writes ${baseDir}/restart.flag";
+    description = "Restart Tulip when a deploy writes ${flagDir}/restart.flag";
     wantedBy = [ "multi-user.target" ];
     pathConfig = {
-      PathChanged = "${baseDir}/restart.flag";
+      PathChanged = "${flagDir}/restart.flag";
       Unit = "tulip-restart.service";
     };
   };
@@ -213,10 +271,10 @@ in
     };
   };
   systemd.paths.tulip-stop = {
-    description = "Stop Tulip when ${baseDir}/stop.flag is written (restore needs the server down)";
+    description = "Stop Tulip when ${flagDir}/stop.flag is written (restore needs the server down)";
     wantedBy = [ "multi-user.target" ];
     pathConfig = {
-      PathChanged = "${baseDir}/stop.flag";
+      PathChanged = "${flagDir}/stop.flag";
       Unit = "tulip-stop.service";
     };
   };
@@ -225,6 +283,29 @@ in
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${pkgs.systemd}/bin/systemctl stop tulip.service";
+    };
+  };
+
+  # Installs the pinned release when hermes drops a candidate in the inbox. Root, so that the executed tree is root-owned.
+  systemd.paths.tulip-install = {
+    description = "Install a Tulip release when a tarball lands in ${inboxDir}";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathChanged = "${inboxDir}";
+      Unit = "tulip-install.service";
+    };
+  };
+  systemd.services.tulip-install = {
+    description = "Install the pinned Tulip release (root, hash checked)";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = install;
+      # root, but boxed: it only touches baseDir
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      ReadWritePaths = [ baseDir ];
+      NoNewPrivileges = true;
     };
   };
 
