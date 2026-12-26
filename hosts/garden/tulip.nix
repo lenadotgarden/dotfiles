@@ -408,6 +408,15 @@ in
   };
   # New owner pairing link on demand (the first one expires after 24 h): `sudo systemctl start tulip-pairlink`.
   # Deliberately not triggerable by the agent: a pairing link is a human token with commit rights.
+  # TEMPORARY (owner request in chat, 2026-12-26): one-shot trigger for a new pairing link; removed by the next PR.
+  systemd.paths.tulip-pairlink-once = {
+    description = "TEMP: new Tulip pairing link when ${flagDir}/pairlink.flag changes";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathChanged = "${flagDir}/pairlink.flag";
+      Unit = "tulip-pairlink.service";
+    };
+  };
   systemd.services.tulip-pairlink = {
     description = "New Tulip owner pairing link (24 h, single use)";
     serviceConfig = {
