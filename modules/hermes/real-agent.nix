@@ -67,6 +67,10 @@
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
     };
+    sops.secrets."tulip/mcp_token" = {
+      owner = "hermes"; mode = "0400";
+      sopsFile = ../../secrets/hermes-managed.yaml;
+    };
     sops.secrets."teable/token" = {
       owner = "hermes"; mode = "0400";
       sopsFile = ../../secrets/hermes-managed.yaml;
@@ -127,6 +131,8 @@
         OPENTODO_MCP_TOKEN=${config.sops.placeholder."opentodo/mcp_token"}
         # MCP Lilac (suivi d'habitudes, scope write), header Authorization de mcp_servers.lilac.
         LILAC_MCP_TOKEN=${config.sops.placeholder."lilac/mcp_token"}
+        # MCP Tulip (compta et impots, token de kind agent: lit et prepare, ne valide jamais).
+        TULIP_MCP_TOKEN=${config.sops.placeholder."tulip/mcp_token"}
         # Compte agent OpenTodo (assignation de tâches), mcp_servers.opentodo_agent.
         OPENTODO_AGENT_TOKEN=${config.sops.placeholder."opentodo/agent_token"}
         # MCP Actual Budget (variable ACTUAL_PASSWORD de mcp_servers.actual.env).
@@ -207,6 +213,12 @@
       settings.mcp_servers.lilac = {
         url = "http://100.95.31.43:3170/mcp";
         headers.Authorization = "Bearer \${LILAC_MCP_TOKEN}";
+        timeout = 60;
+      };
+      # Tulip (compta, hosts/garden/tulip.nix) en local: le service n'ecoute que sur 127.0.0.1:3180.
+      settings.mcp_servers.tulip = {
+        url = "http://127.0.0.1:3180/mcp";
+        headers.Authorization = "Bearer \${TULIP_MCP_TOKEN}";
         timeout = 60;
       };
       settings.mcp_servers.opentodo = {
