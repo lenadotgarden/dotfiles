@@ -21,8 +21,11 @@ let
   # merged PR per release (see docs/OPERATIONS.md, "Releases").
   baseDir = "/var/lib/tulip";
   # hermes can only drop a candidate tarball here and touch the flags; it cannot make the installer accept it.
-  inboxDir = "${baseDir}/inbox";
-  flagDir = "${baseDir}/flags";
+  # Under /var/lib/hermes on purpose: the agent gateway runs with ProtectSystem=strict and only /var/lib/hermes and
+  # /opt/vault writable, so a hermes-owned dir in baseDir would be read-only for it (same reason lilac lives there).
+  agentDir = "/var/lib/hermes/tulip";
+  inboxDir = "${agentDir}/inbox";
+  flagDir = "${agentDir}/flags";
   # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
   # that changes this line (and nothing else), merged by Lena, deployed by comin. Empty = no release is accepted.
   releaseSha256 = "1b8a6626b33bb00073e1475f79ee541f1770057965b5b00bedd44bcd5163ecfb";
@@ -217,6 +220,7 @@ in
     # root owns the tree that is executed; hermes can write the inbox (a candidate, never trusted) and the flags only
     "d ${baseDir} 0755 root root -"
     "d ${baseDir}/releases 0755 root root -"
+    "d ${agentDir} 0755 hermes root -"
     "d ${inboxDir} 0750 hermes root -"
     "d ${flagDir} 0770 hermes root -"
     "d ${dataDir} 0700 tulip tulip -"
@@ -359,7 +363,7 @@ in
       ProtectSystem = "strict";
       ProtectHome = true;
       PrivateTmp = true;
-      ReadWritePaths = [ baseDir ];
+      ReadWritePaths = [ baseDir inboxDir ];
       NoNewPrivileges = true;
     };
   };
