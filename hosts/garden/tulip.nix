@@ -23,7 +23,7 @@ let
   # hermes can only drop a candidate tarball here and touch the flags; it cannot make the installer accept it.
   # Under /var/lib/hermes on purpose: the agent gateway runs with ProtectSystem=strict and only /var/lib/hermes and
   # /opt/vault writable, so a hermes-owned dir in baseDir would be read-only for it (same reason lilac lives there).
-  agentDir = "/var/lib/hermes/tulip";
+  agentDir = "/var/lib/hermes/tulip"; # (inbox + flags; see docs/OPERATIONS.md in the tulip repo)
   inboxDir = "${agentDir}/inbox";
   flagDir = "${agentDir}/flags";
   # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
