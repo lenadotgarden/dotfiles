@@ -41,8 +41,10 @@ let
   # the files then come from sops-nix instead of ${secretsDir}. Left false so that merging this module cannot break
   # the sops activation of the whole host (a declared secret missing from the yaml fails the switch).
   useSops = false;
-  ageFile =
-    if useSops then config.sops.secrets."tulip/age_recipients".path else "${secretsDir}/age-recipients";
+  # Backup recipients: PUBLIC age key(s), inlined and written by Nix (no root step). The identity lives only on the
+  # owner Mac (~/Documents/tulip-backup-identity.txt) and in Bitwarden, never on garden.
+  ageRecipientsFile = pkgs.writeText "tulip-age-recipients" "age17yyu43et83akxzyzy97h9p9zxdt6kqjjr8r6cdhgzz9v02646v7su2g2ad\n";
+  ageFile = if useSops then config.sops.secrets."tulip/age_recipients".path else "${ageRecipientsFile}";
   macKeyFile = "${secretsDir}/backup-mac-key";
   paperlessTokenFile =
     if useSops then config.sops.secrets."tulip/paperless_token".path else "${secretsDir}/paperless-token";

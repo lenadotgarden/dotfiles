@@ -214,13 +214,15 @@ in
   # Les builds Rust de Lilac (agent Hermes) laissent 2,5 Go dans .target :
   # purge quand aucun build ne tourne (toutes les 20 min).
   systemd.services.hermes-target-clean = {
-    description = "Purge work/lilac-app/.target hors build";
+    description = "Purge work/*/.target et caches hors build";
     path = [ pkgs.coreutils pkgs.procps ];
     serviceConfig = { Type = "oneshot"; User = "hermes"; };
     script = ''
       if pgrep -x -u hermes 'cargo|rustc|cc1|ld|tauri|wasm-pack|trunk' >/dev/null; then exit 0; fi
-      t=/var/lib/hermes/work/lilac-app/.target
-      [ -d "$t" ] && rm -rf "$t"/debug "$t"/aarch64-unknown-linux-musl "$t"/release "$t"/wasm-release "$t"/wasm32-unknown-unknown
+      for t in /var/lib/hermes/work/*/.target; do
+        [ -d "$t" ] && rm -rf "$t"
+      done
+      rm -rf /var/lib/hermes/.cargo/registry/cache /var/lib/hermes/.npm/_cacache /var/lib/hermes/.cache/uv
       exit 0
     '';
   };
