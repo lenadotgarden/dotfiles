@@ -131,7 +131,59 @@ let
     # keep the five newest releases
     ls -1dt ${baseDir}/releases/*/ | tail -n +6 | xargs -r rm -rf
     systemctl restart tulip.service
+    systemctl start --no-block tulip-bootstrap.service || true
     echo "tulip: release $got installed"
+  '';
+
+  # Where root hands over what the agent must relay: the Hermes API token and the owner pairing link (0440 root:hermes).
+  # The admin token never goes here: it stays 0400 tulip in ${secretsDir}.
+  handoffDir = "${baseDir}/handoff";
+  publicUrl = "https://${magicDns}:${toString httpsPort}";
+  # CLI as the service user (setpriv: no PAM needed), on the live data dir.
+  cli = ''
+    tulip() {
+      setpriv --reuid=tulip --regid=tulip --clear-groups env TULIP_DATA_DIR=${dataDir} TULIP_TIMEZONE=Europe/Paris ${baseDir}/current/tulip-server "$@"
+    }
+  '';
+  pairlink = pkgs.writeShellScript "tulip-pairlink" ''
+    set -eu
+    umask 077
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.curl ]}
+    ${cli}
+    # a link for a human device (a write token that may commit), single use, valid 24 h; printed on stdout only
+    tulip pair --ttl 86400 --url ${publicUrl} > ${handoffDir}/owner-pairing-link.new
+    chown root:hermes ${handoffDir}/owner-pairing-link.new
+    chmod 0440 ${handoffDir}/owner-pairing-link.new
+    mv -f ${handoffDir}/owner-pairing-link.new ${handoffDir}/owner-pairing-link
+    echo "tulip: owner pairing link written to ${handoffDir}/owner-pairing-link (24 h, single use)"
+  '';
+  # One time, after the first release is installed: the three tokens and the first pairing link. Nothing is printed.
+  bootstrap = pkgs.writeShellScript "tulip-bootstrap" ''
+    set -eu
+    umask 077
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.curl ]}
+    ${cli}
+    ok=0
+    for _ in $(seq 1 120); do
+      if curl -fsS http://127.0.0.1:${toString port}/healthz >/dev/null 2>&1; then ok=1; break; fi
+      sleep 1
+    done
+    [ "$ok" = 1 ] || { echo "tulip: server not healthy, bootstrap postponed" >&2; exit 1; }
+    # agent tier for Hermes: read, draft, prepare, never commit. Readable by hermes only.
+    if [ ! -s ${handoffDir}/hermes-token ]; then
+      tulip token create --name hermes --scope write --kind agent --can-commit false > ${handoffDir}/hermes-token.new
+      chown root:hermes ${handoffDir}/hermes-token.new; chmod 0440 ${handoffDir}/hermes-token.new
+      mv -f ${handoffDir}/hermes-token.new ${handoffDir}/hermes-token
+    fi
+    # admin token for the owner (entities, locks, backups): 0400 tulip, never readable by hermes
+    if [ ! -s ${secretsDir}/root-token ]; then
+      tulip token create --name root --scope admin --kind human > ${secretsDir}/root-token.new
+      chown tulip:tulip ${secretsDir}/root-token.new; chmod 0400 ${secretsDir}/root-token.new
+      mv -f ${secretsDir}/root-token.new ${secretsDir}/root-token
+    fi
+    ${pairlink}
+    touch ${secretsDir}/.bootstrapped
+    echo "tulip: bootstrap done (tokens hermes[agent] and root[admin], owner pairing link)"
   '';
 
   offsite = pkgs.writeShellScript "tulip-backup-offsite" ''
@@ -170,6 +222,7 @@ in
     "d ${dataDir} 0700 tulip tulip -"
     "d ${dataDir}/backups 0700 tulip tulip -"
     "d ${secretsDir} 0700 tulip tulip -"
+    "d ${handoffDir} 0750 root hermes -"
   ];
 
   systemd.services.tulip = {
@@ -329,6 +382,38 @@ in
       OnCalendar = "*-*-* 04:40:00";
       Persistent = true;
       RandomizedDelaySec = "10m";
+    };
+  };
+
+  # One-time bootstrap of the tokens (no sudo for the agent): runs once the first release is installed (tulip-install
+  # starts it) and at every boot until the marker exists. Root script, boxed; the CLI runs as the service user.
+  systemd.services.tulip-bootstrap = {
+    description = "Tulip first-run tokens and owner pairing link (once)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tulip.service" ];
+    unitConfig.ConditionPathExists = [ "${baseDir}/current/tulip-server" "!${secretsDir}/.bootstrapped" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = bootstrap;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      ReadWritePaths = [ dataDir secretsDir handoffDir ];
+      NoNewPrivileges = true;
+    };
+  };
+  # New owner pairing link on demand (the first one expires after 24 h): `sudo systemctl start tulip-pairlink`.
+  # Deliberately not triggerable by the agent: a pairing link is a human token with commit rights.
+  systemd.services.tulip-pairlink = {
+    description = "New Tulip owner pairing link (24 h, single use)";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = pairlink;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      ReadWritePaths = [ dataDir handoffDir ];
+      NoNewPrivileges = true;
     };
   };
 }
