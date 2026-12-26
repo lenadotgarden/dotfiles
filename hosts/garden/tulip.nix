@@ -28,7 +28,7 @@ let
   flagDir = "${agentDir}/flags";
   # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
   # that changes this line (and nothing else), merged by Lena, deployed by comin. Empty = no release is accepted.
-  releaseSha256 = "1b8a6626b33bb00073e1475f79ee541f1770057965b5b00bedd44bcd5163ecfb";
+  releaseSha256 = "3e928818de9a3bd8baae1dc386ea9328e345af03d338eeb8ed020bede86b335a";
   # Live SQLite file (WAL) on the local volume, never on the rclone/FUSE mount (WAL needs a POSIX fs with mmap and
   # fsync; the Storage Box mount has neither). Same choice as lilac, actual and opentodo. 0700 tulip: the books are
   # not readable by the agent user.
