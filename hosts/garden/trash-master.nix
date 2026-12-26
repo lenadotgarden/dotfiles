@@ -3,9 +3,12 @@
 let
   # Trash Master (card game of the Trash network): one Node process (TypeScript run directly) + SQLite.
   # Ports in use on garden: 3160 fern-v1, 3170 lilac, 3180 tulip. Trash Master is 3190, https front 8446.
+  # Two ways in: the tailnet (tailscale serve :8446 -> 127.0.0.1) and the PUBLIC site https://trash-masters.lena.sh
+  # (Traefik, Let's Encrypt HTTP-01, no netbird-only gate -> 172.30.0.1:3190 on br-proxy, like every other route).
   port = 3190;
   magicDns = "garden.tail6e9c9b.ts.net";
   httpsPort = 8446;
+  publicHost = "trash-masters.lena.sh";
   node = pkgs.nodejs_24; # the server needs node:sqlite and type stripping, both stable in 24
   # releases/<timestamp>/{apps,packages,node_modules}, `current` = relative symlink, put there by
   # scripts/deploy-garden.sh of the trash-master repo (no sudo: it writes restart.flag).
@@ -52,13 +55,18 @@ in
       ConditionPathExists = "${baseDir}/current/apps/server/src/main.ts";
     };
     environment = {
-      TM_LISTEN = "127.0.0.1:${toString port}";
+      # loopback for tailscale serve, the br-proxy gateway for Traefik; never 0.0.0.0
+      TM_LISTEN = "127.0.0.1:${toString port},172.30.0.1:${toString port}";
       TM_DATA_DIR = dataDir;
       TM_WEB_DIR = "${baseDir}/current/apps/web/dist";
       TM_CATALOG = "${baseDir}/current/packages/catalog/dist/catalog.json";
       TM_CATALOG_STRICT = "1";
-      TM_PUBLIC_URL = "https://${magicDns}:${toString httpsPort}";
-      TM_TRUST_PROXY = "127.0.0.1";
+      TM_PUBLIC_URL = "https://${publicHost}";
+      # the tailnet front stays a valid origin for writes (the origin check refuses everything else)
+      TM_ALLOWED_ORIGINS = "https://${magicDns}:${toString httpsPort}";
+      # proxies whose X-Forwarded-For is believed: tailscale serve (loopback) and Traefik (br-proxy 172.30.0.0/16)
+      TM_TRUST_PROXY = "127.0.0.1,::1,172.30.0.0/16";
+      TM_MAX_CONNECTIONS = "1000";
       TM_LOG = "info";
       # prints a one-time admin invite and a shared invite to the journal while none exist (idempotent)
       TM_BOOTSTRAP_INVITES = "1";
@@ -118,6 +126,53 @@ in
       RestartSec = 300;
     };
   };
+
+  # Traefik (container on br-proxy) reaches the host service on the bridge gateway only.
+  networking.firewall.interfaces.br-proxy.allowedTCPPorts = [ port ];
+
+  # Public route, same pattern as koito/readeck (file provider, certResolver letsencrypt, HTTP -> HTTPS redirect) but
+  # WITHOUT netbird-only. /metrics is never routed. Per address: 40 req/s (burst 150) and 100 open requests (SSE
+  # holds a few per player); the app adds its own rate limits, soft ban, origin check and timeouts.
+  system.activationScripts.traefikTrashMasterRoute = ''
+    if [ -d /srv/garden/traefik/dynamic ]; then
+      ${pkgs.coreutils}/bin/install -m 0644 ${pkgs.writeText "trash-master.yml" ''
+        http:
+          routers:
+            trash-master-router:
+              rule: Host(`${publicHost}`)
+              service: trash-master-service
+              entryPoints:
+                - web
+              middlewares:
+                - redirect-to-https
+            trash-master-router-secure:
+              rule: Host(`${publicHost}`) && !PathPrefix(`/metrics`)
+              service: trash-master-service
+              entryPoints:
+                - websecure
+              tls:
+                certResolver: letsencrypt
+              middlewares:
+                - trash-master-ratelimit
+                - trash-master-inflight
+          middlewares:
+            trash-master-ratelimit:
+              rateLimit:
+                average: 40
+                period: 1s
+                burst: 150
+            trash-master-inflight:
+              inFlightReq:
+                amount: 100
+          services:
+            trash-master-service:
+              loadBalancer:
+                servers:
+                  - url: http://172.30.0.1:${toString port}
+                passHostHeader: true
+      ''} /srv/garden/traefik/dynamic/trash-master.yml
+    fi
+  '';
 
   # Restart / stop triggers the agent can pull without sudo (same as lilac).
   systemd.paths.trash-master-restart = {
