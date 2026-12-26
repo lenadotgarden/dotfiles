@@ -1,0 +1,255 @@
+{ config, lib, pkgs, ... }:
+
+let
+  # Tulip (comptabilite et fiscalite, micro-entreprise): static musl binary, same shape as lilac.nix.
+  # Ports in use on garden: 3160 fern-v1, 3170 lilac. Tulip is 3180, https front 8445
+  # (443 Traefik, 8443 sshd, 8444 lilac).
+  port = 3180;
+  # The server listens on loopback only. Hermes (same host) reaches /mcp there; every other client goes through
+  # `tailscale serve` (TLS, tailnet only, no funnel). Binding loopback means no wait for tailscale0 is needed
+  # (lilac binds the tailnet IP, hence its ExecStartPre "+" wait: `ip` needs AF_NETLINK, which the sandbox denies,
+  # so that step must run outside it with the "+" prefix. Not needed here, and not copied on purpose).
+  tailnetIp = "100.95.31.43";
+  magicDns = "garden.tail6e9c9b.ts.net";
+  httpsPort = 8445;
+
+  # Static musl binary, put there by scripts/deploy-garden.sh from the tulip repo:
+  # releases/<timestamp>/{tulip-server,web}, `current` = relative symlink to the active release. The release
+  # directory is written by the deploy user (hermes) and only read by the service user.
+  baseDir = "/var/lib/tulip";
+  # Live SQLite file (WAL) on the local volume, never on the rclone/FUSE mount (WAL needs a POSIX fs with mmap and
+  # fsync; the Storage Box mount has neither). Same choice as lilac, actual and opentodo. 0700 tulip: the books are
+  # not readable by the agent user.
+  dataDir = "/mnt/storage2/.garden-data/tulip";
+  # Provisioned by hand once, 0600 tulip (see docs/OPERATIONS.md in the tulip repo): backup recipients (age public
+  # keys, one per line) and, optional, the Paperless token. Never in this public repo.
+  secretsDir = "/var/lib/tulip-secrets";
+  # Offsite copy of the ALREADY ENCRYPTED backups (the server holds no age identity): Storage Box, written by root.
+  offsiteDir = "/mnt/hermes/backups/tulip";
+
+  # Flip to true once `tulip/age_recipients` (and, optionally, `tulip/paperless_token`) exist in secrets/garden.yaml:
+  # the files then come from sops-nix instead of ${secretsDir}. Left false so that merging this module cannot break
+  # the sops activation of the whole host (a declared secret missing from the yaml fails the switch).
+  useSops = false;
+  ageFile =
+    if useSops then config.sops.secrets."tulip/age_recipients".path else "${secretsDir}/age-recipients";
+  paperlessTokenFile =
+    if useSops then config.sops.secrets."tulip/paperless_token".path else "${secretsDir}/paperless-token";
+
+  # Typst 0.15.x, the renderer the invoice templates are tested with, pinned by hash (release asset digest of
+  # typst/typst v0.15.1, aarch64 musl; sha256 5aa8d74a...dcee as published and checked). The server refuses to start
+  # with another minor version. Static binary: nothing else to package.
+  typstVersion = "0.15.1";
+  typst = pkgs.stdenvNoCC.mkDerivation {
+    pname = "typst-pinned";
+    version = typstVersion;
+    src = pkgs.fetchurl {
+      url = "https://github.com/typst/typst/releases/download/v${typstVersion}/typst-aarch64-unknown-linux-musl.tar.xz";
+      hash = "sha256-WqjXSj2QbmDqEqZqwvN/ju8bFMutcYKnReOToQwj3O4=";
+    };
+    nativeBuildInputs = [ pkgs.xz ];
+    dontConfigure = true;
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 typst $out/bin/typst
+      runHook postInstall
+    '';
+  };
+
+  # Optional integrations are switched on by the presence of their secret file, so the unit starts without them.
+  start = pkgs.writeShellScript "tulip-start" ''
+    set -eu
+    if [ -s ${paperlessTokenFile} ]; then
+      export TULIP_PAPERLESS_URL=http://127.0.0.1:28981
+      export TULIP_PAPERLESS_TOKEN_FILE=${paperlessTokenFile}
+    fi
+    exec ${baseDir}/current/tulip-server serve
+  '';
+
+  # Configure `tailscale serve` as root (hermes is not the tailscale operator). Needs, once, in the Tailscale admin
+  # console: DNS > HTTPS Certificates enabled AND Serve enabled for the tailnet (already done for lilac). Until then
+  # `serve` waits for the console (hence the timeout) and the unit retries every 5 minutes.
+  serveSetup = pkgs.writeShellScript "tulip-tailscale-serve" ''
+    set -eu
+    ts=${config.services.tailscale.package}/bin/tailscale
+    for _ in $(seq 1 60); do $ts status >/dev/null 2>&1 && break; sleep 1; done
+    exec ${pkgs.coreutils}/bin/timeout 45 $ts serve --bg --yes --https=${toString httpsPort} http://127.0.0.1:${toString port}
+  '';
+
+  offsite = pkgs.writeShellScript "tulip-backup-offsite" ''
+    set -eu
+    ${pkgs.util-linux}/bin/mountpoint -q /mnt/hermes || { echo "tulip: /mnt/hermes is not mounted, skipping" >&2; exit 0; }
+    install -d -m 0770 ${offsiteDir}
+    n=0
+    for f in ${dataDir}/backups/*.age; do
+      [ -e "$f" ] || continue
+      b=$(basename "$f")
+      if [ ! -e ${offsiteDir}/"$b" ]; then cp "$f" ${offsiteDir}/"$b"; n=$((n+1)); fi
+    done
+    # keep 60 offsite copies, the local rotation is the server's
+    ls -1t ${offsiteDir}/*.age 2>/dev/null | tail -n +61 | xargs -r rm -f
+    echo "tulip: $n new encrypted backup(s) copied offsite"
+  '';
+in
+{
+  ############################################################
+  # Tulip: REST + MCP + sync + PDF/Factur-X, binaire statique natif, pas de docker.
+  # Utilisateur systeme dedie `tulip` (les comptes ne sont PAS lisibles par l'agent hermes). hermes ne fait que
+  # deposer des releases dans ${baseDir}/releases (scripts/deploy-garden.sh) et ecrire restart.flag.
+  # Ecoute 127.0.0.1:${toString port}; acces tailnet en https via tailscale serve :${toString httpsPort}.
+  ############################################################
+
+  users.users.tulip = { isSystemUser = true; group = "tulip"; };
+  users.groups.tulip = { };
+
+  systemd.tmpfiles.rules = [
+    # hermes writes releases, tulip reads them (group)
+    "d ${baseDir} 0750 hermes tulip -"
+    "d ${baseDir}/releases 0750 hermes tulip -"
+    "d ${dataDir} 0700 tulip tulip -"
+    "d ${dataDir}/backups 0700 tulip tulip -"
+    "d ${secretsDir} 0700 tulip tulip -"
+  ];
+
+  systemd.services.tulip = {
+    description = "Tulip server (accounting and tax: REST, MCP, sync, invoices)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "network-online.target" "mnt-storage2.mount" ];
+    wants = [ "network-online.target" ];
+    unitConfig = {
+      RequiresMountsFor = [ "/mnt/storage2" ];
+      # Before the first deploy there is no binary, and before the backup recipients exist the server must not run
+      # (an unencrypted backup of the books is worse than no server): skip quietly instead of failing the switch.
+      ConditionPathExists = [ "${baseDir}/current/tulip-server" ageFile ];
+    };
+    environment = {
+      TULIP_LISTEN = "127.0.0.1:${toString port}";
+      TULIP_DATA_DIR = dataDir;
+      TULIP_WEB_DIR = "${baseDir}/current/web";
+      TULIP_TIMEZONE = "Europe/Paris";
+      TULIP_BACKUP_DIR = "${dataDir}/backups";
+      TULIP_BACKUP_KEEP = "30";
+      TULIP_BACKUP_MONTHLY = "12";
+      TULIP_AGE_RECIPIENTS_FILE = ageFile;
+      TULIP_TYPST = "${typst}/bin/typst";
+      # DNS-rebinding guard (REST, docs and /mcp Origin) and a bound on the op log (a write replays the log).
+      TULIP_ALLOWED_HOSTS = "127.0.0.1:${toString port},localhost:${toString port},${tailnetIp}:${toString port},garden:${toString port},${magicDns}:${toString httpsPort}";
+      TULIP_PUBLIC_HTTPS_URL = "https://${magicDns}:${toString httpsPort}";
+      TULIP_MAX_OPS = "300000";
+      TULIP_LOG_JSON = "1";
+      RUST_LOG = "info";
+    };
+    serviceConfig = {
+      Type = "simple";
+      User = "tulip";
+      Group = "tulip";
+      ExecStart = start;
+      Restart = "on-failure";
+      RestartSec = 5;
+      TimeoutStopSec = 20; # the server drains for 10 s on SIGTERM
+
+      # Sandbox. Only the data dir (and the secrets dir, read) are reachable; the release directory is read-only.
+      NoNewPrivileges = true;
+      PrivateTmp = true; # typst job directories live here (0700, removed after each render)
+      PrivateDevices = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      ReadWritePaths = [ dataDir ];
+      ReadOnlyPaths = [ baseDir secretsDir ];
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectKernelLogs = true;
+      ProtectControlGroups = true;
+      ProtectClock = true;
+      ProtectHostname = true;
+      ProtectProc = "invisible";
+      ProcSubset = "pid";
+      RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      LockPersonality = true;
+      MemoryDenyWriteExecute = true;
+      SystemCallArchitectures = "native";
+      SystemCallFilter = [ "@system-service" "~@privileged" ];
+      CapabilityBoundingSet = "";
+      AmbientCapabilities = "";
+      UMask = "0077";
+      # server + at most two typst processes (about 25 MiB each) + the replayed op log
+      MemoryMax = "768M";
+      TasksMax = 256;
+    };
+  };
+
+  systemd.services.tulip-tailscale-serve = {
+    description = "Tulip HTTPS front (tailscale serve :${toString httpsPort} -> 127.0.0.1:${toString port})";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tailscaled.service" "network-online.target" ];
+    wants = [ "tailscaled.service" "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = serveSetup;
+      Restart = "on-failure";
+      RestartSec = 300;
+    };
+  };
+
+  # Restart / stop triggers the deploy user can pull without sudo (same as lilac).
+  systemd.paths.tulip-restart = {
+    description = "Restart Tulip when a deploy writes ${baseDir}/restart.flag";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathChanged = "${baseDir}/restart.flag";
+      Unit = "tulip-restart.service";
+    };
+  };
+  systemd.services.tulip-restart = {
+    description = "Restart Tulip (deploy trigger)";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl restart tulip.service";
+    };
+  };
+  systemd.paths.tulip-stop = {
+    description = "Stop Tulip when ${baseDir}/stop.flag is written (restore needs the server down)";
+    wantedBy = [ "multi-user.target" ];
+    pathConfig = {
+      PathChanged = "${baseDir}/stop.flag";
+      Unit = "tulip-stop.service";
+    };
+  };
+  systemd.services.tulip-stop = {
+    description = "Stop Tulip (restore trigger)";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.systemd}/bin/systemctl stop tulip.service";
+    };
+  };
+
+  # Offsite copy of the encrypted backups to the Storage Box. Root: tulip owns the data dir (0700) and the
+  # Storage Box mount is written through rclone allow-other.
+  systemd.services.tulip-backup-offsite = {
+    description = "Copy Tulip's encrypted backups to the Storage Box";
+    path = [ pkgs.coreutils pkgs.findutils pkgs.util-linux ];
+    unitConfig.ConditionPathExists = dataDir;
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = offsite;
+    };
+  };
+  systemd.timers.tulip-backup-offsite = {
+    description = "Nightly offsite copy of Tulip's encrypted backups";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "*-*-* 04:40:00";
+      Persistent = true;
+      RandomizedDelaySec = "10m";
+    };
+  };
+}
+// lib.optionalAttrs useSops {
+  sops.secrets."tulip/age_recipients" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
+  sops.secrets."tulip/paperless_token" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
+}
