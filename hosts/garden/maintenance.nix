@@ -171,7 +171,7 @@ in
     initialize = true;
     repository = "sftp:u709640@u709640.your-storagebox.de:restic-garden";
     passwordFile = "/var/lib/garden/restic-password";
-    paths = [ "/srv/garden" "/var/lib/radicale" "/var/lib/netbird" "/opt/vault" "/opt/syncthing" "/opt/unbound" "/etc/ssh" "/etc/nixos" "/var/backups/garden/dumps" "/var/lib/matrix-synapse" ];
+    paths = [ "/srv/garden" "/var/lib/radicale" "/var/lib/netbird" "/opt/vault" "/opt/syncthing" "/opt/unbound" "/etc/ssh" "/etc/nixos" "/var/backups/garden/dumps" "/var/lib/matrix-synapse" "/var/lib/hermes/trash-master/data/backups" "/var/lib/hermes/trashellion/data/backups" ];
     extraBackupArgs = [ "--exclude-caches" ];
     backupPrepareCommand = "${dumpScript}";
     pruneOpts = [ "--keep-daily 7" "--keep-weekly 5" "--keep-monthly 6" ];

@@ -10,18 +10,14 @@ let
   # releases/<timestamp>/{apps,packages,node_modules}, `current` = relative symlink, put there by
   # scripts/deploy-garden.sh of the trashellion repo (no sudo: it writes restart.flag).
   baseDir = "/var/lib/hermes/trashellion";
-  # Live SQLite (WAL) on the root disk (storage2 is full and holds the nix store): never the rclone mount. Nightly snapshot is staged in dataDir/backups, then copied to the Storage Box.
+  # Live SQLite (WAL) on the root disk (storage2 is full and holds the nix store): never the rclone mount. Nightly snapshot goes to dataDir/backups, shipped to the Storage Box by the root restic job.
   dataDir = "${baseDir}/data";
-  backupDir = "/mnt/hermes/backups/trashellion";
 
   start = pkgs.writeShellScript "trashellion-start" ''
     set -eu
-    if ${pkgs.util-linux}/bin/mountpoint -q /mnt/hermes && mkdir -p ${backupDir} 2>/dev/null; then
-      export TL_BACKUP_DIR=${backupDir}
-    else
-      echo "trashellion: /mnt/hermes not usable, backups go to ${dataDir}/backups" >&2
-      export TL_BACKUP_DIR=${dataDir}/backups
-    fi
+    # Snapshots stay on the local disk (the root restic job ships them to the Storage Box at 03:00): the unit sandbox
+    # cannot write the rclone mount reliably.
+    export TL_BACKUP_DIR=${dataDir}/backups
     exec ${node}/bin/node ${baseDir}/current/apps/server/src/main.ts
   '';
 
@@ -38,7 +34,7 @@ in
     "d ${baseDir} 0755 hermes hermes -"
     "d ${baseDir}/releases 0755 hermes hermes -"
     "d ${dataDir} 0750 hermes hermes -"
-    "d ${dataDir}/backups 0750 hermes hermes -"
+    "d ${dataDir}/backups 0700 hermes hermes -"
   ];
 
   systemd.services.trashellion = {
@@ -78,7 +74,7 @@ in
       ProtectHome = true;
       TemporaryFileSystem = [ "/var/lib/hermes:ro" ];
       BindReadOnlyPaths = [ baseDir ];
-      ReadWritePaths = [ dataDir "-/mnt/hermes/backups" ];
+      ReadWritePaths = [ dataDir ];
       ProtectKernelTunables = true;
       ProtectKernelModules = true;
       ProtectKernelLogs = true;
