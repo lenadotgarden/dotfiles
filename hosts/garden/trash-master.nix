@@ -13,8 +13,8 @@ let
   # releases/<timestamp>/{apps,packages,node_modules}, `current` = relative symlink, put there by
   # scripts/deploy-garden.sh of the trash-master repo (no sudo: it writes restart.flag).
   baseDir = "/var/lib/hermes/trash-master";
-  # Live SQLite (WAL): local disk, never the rclone mount. Nightly VACUUM INTO copy goes to the Storage Box.
-  dataDir = "/mnt/storage2/.garden-data/trash-master";
+  # Live SQLite (WAL) on the root disk (storage2 is full and holds the nix store): never the rclone mount. Nightly snapshot is staged in dataDir/backups, then copied to the Storage Box.
+  dataDir = "${baseDir}/data";
   backupDir = "/mnt/hermes/backups/trash-master";
 
   start = pkgs.writeShellScript "trash-master-start" ''
@@ -47,10 +47,9 @@ in
   systemd.services.trash-master = {
     description = "Trash Master server (card game: REST, SSE, SQLite)";
     wantedBy = [ "multi-user.target" ];
-    after = [ "network-online.target" "mnt-storage2.mount" "rclone-hermes-mount.service" ];
+    after = [ "network-online.target" "rclone-hermes-mount.service" ];
     wants = [ "network-online.target" "rclone-hermes-mount.service" ];
     unitConfig = {
-      RequiresMountsFor = [ "/mnt/storage2" ];
       # Before the first deploy there is no release: skip quietly instead of failing the switch.
       ConditionPathExists = "${baseDir}/current/apps/server/src/main.ts";
     };
@@ -77,7 +76,7 @@ in
       User = "hermes";
       Group = "hermes";
       ExecStart = start;
-      Restart = "on-failure";
+      Restart = "always";
       RestartSec = 5;
       TimeoutStopSec = 20;
 
