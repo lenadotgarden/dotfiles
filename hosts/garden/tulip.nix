@@ -28,7 +28,7 @@ let
   flagDir = "${agentDir}/flags";
   # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
   # that changes this line (and nothing else), merged by Lena, deployed by comin. Empty = no release is accepted.
-  releaseSha256 = "94da415bf50602d59cccd7c16311201a26fc93e19eb134945ebb3de1da3c6a55";
+  releaseSha256 = "a4dde84d53f310849ce26f792a3e7bd9df2839b2b75d5f1ef98f32733523215a";
   # Live SQLite file (WAL) on the local volume, never on the rclone/FUSE mount (WAL needs a POSIX fs with mmap and
   # fsync; the Storage Box mount has neither). Same choice as lilac, actual and opentodo. 0700 tulip: the books are
   # not readable by the agent user.
@@ -135,6 +135,7 @@ let
     ls -1dt ${baseDir}/releases/*/ | tail -n +6 | xargs -r rm -rf
     systemctl restart tulip.service
     systemctl start --no-block tulip-bootstrap.service || true
+    systemctl start --no-block tulip-grant-classify.service || true
     echo "tulip: release $got installed"
   '';
 
@@ -187,6 +188,30 @@ let
     ${pairlink}
     touch ${secretsDir}/.bootstrapped
     echo "tulip: bootstrap done (tokens hermes[agent] and root[admin], owner pairing link)"
+  '';
+
+  # AUD-19, once: the agent token `hermes` gets the narrow `classify` capability (confirm bulk classification and import
+  # category hints, nothing else; the rails are enforced by the server). In place: no new token, the secret does not
+  # change. A release without `token update` waits (exit 0, no marker): tulip-install starts this unit again after
+  # the next release. Revoke: `tulip token update --name hermes --remove-capability classify` and delete the marker.
+  grantClassify = pkgs.writeShellScript "tulip-grant-classify" ''
+    set -eu
+    umask 077
+    export PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.util-linux pkgs.curl ]}
+    ${cli}
+    ok=0
+    for _ in $(seq 1 120); do
+      if curl -fsS http://127.0.0.1:${toString port}/healthz >/dev/null 2>&1; then ok=1; break; fi
+      sleep 1
+    done
+    [ "$ok" = 1 ] || { echo "tulip: server not healthy, classify grant postponed" >&2; exit 1; }
+    if ! tulip token update --help >/dev/null 2>&1; then
+      echo "tulip: this release has no \`token update\`, classify grant waits for the next release" >&2
+      exit 0
+    fi
+    tulip token update --name hermes --capability classify
+    touch ${secretsDir}/.classify-granted
+    echo "tulip: capability classify granted to the token hermes"
   '';
 
   offsite = pkgs.writeShellScript "tulip-backup-offsite" ''
@@ -403,6 +428,21 @@ in
       ProtectHome = true;
       PrivateTmp = true;
       ReadWritePaths = [ dataDir secretsDir handoffDir ];
+      NoNewPrivileges = true;
+    };
+  };
+  systemd.services.tulip-grant-classify = {
+    description = "Tulip: grant the classify capability to the agent token (once, AUD-19)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tulip.service" ];
+    unitConfig.ConditionPathExists = [ "${baseDir}/current/tulip-server" "!${secretsDir}/.classify-granted" ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = grantClassify;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      ReadWritePaths = [ dataDir secretsDir ];
       NoNewPrivileges = true;
     };
   };
