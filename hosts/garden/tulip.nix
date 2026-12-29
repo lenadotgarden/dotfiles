@@ -28,7 +28,7 @@ let
   flagDir = "${agentDir}/flags";
   # THE PIN. `scripts/pack-release.sh` in the tulip repo prints the sha256 of the tarball it makes; a release is a PR
   # that changes this line (and nothing else), merged by Lena, deployed by comin. Empty = no release is accepted.
-  releaseSha256 = "a4dde84d53f310849ce26f792a3e7bd9df2839b2b75d5f1ef98f32733523215a";
+  releaseSha256 = "19cf33f911eb1b262ffd662e2d68c4a39cb34c6d385265be3cdf67d3185d4553";
   # Live SQLite file (WAL) on the local volume, never on the rclone/FUSE mount (WAL needs a POSIX fs with mmap and
   # fsync; the Storage Box mount has neither). Same choice as lilac, actual and opentodo. 0700 tulip: the books are
   # not readable by the agent user.
@@ -281,6 +281,12 @@ in
       TULIP_MAX_OPS = "300000";
       TULIP_LOG_JSON = "1";
       RUST_LOG = "info";
+      # Bank connector (Enable Banking, read only, round 10). The application is registered with the redirect URL
+      # https://${magicDns}:${toString httpsPort}/ (the app root); the key is the sops secret below (0400 tulip).
+      TULIP_ENABLEBANKING_APP_ID = "03123cf1-3907-4795-8b96-fc834a9f1f2b";
+      TULIP_ENABLEBANKING_KEY_FILE = config.sops.secrets."tulip/enablebanking_key".path;
+      TULIP_ENABLEBANKING_REDIRECT_URL = "https://${magicDns}:${toString httpsPort}/";
+      TULIP_BANK_SYNC_MINUTES = "120";
     };
     serviceConfig = {
       Type = "simple";
@@ -461,7 +467,12 @@ in
     };
   };
 }
-// lib.optionalAttrs useSops {
-  sops.secrets."tulip/age_recipients" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
-  sops.secrets."tulip/paperless_token" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
+// {
+  # The Enable Banking application key is a hermes-managed secret (secrets/hermes-managed.yaml, added and merged first).
+  sops.secrets = {
+    "tulip/enablebanking_key" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/hermes-managed.yaml; };
+  } // lib.optionalAttrs useSops {
+    "tulip/age_recipients" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
+    "tulip/paperless_token" = { owner = "tulip"; mode = "0400"; sopsFile = ../../secrets/garden.yaml; };
+  };
 }
