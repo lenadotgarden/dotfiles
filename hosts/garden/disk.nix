@@ -47,4 +47,26 @@
     fsType = "ext4";
     options = [ "noatime" ];
   };
+
+  # Troisième volume Oracle (Block Volume 2, 50 Go) : espace de travail général
+  # de l'agent, pour tous les projets (toolchains, builds, dépôts, scratch). Formaté À LA MAIN une fois (label pollen-work
+  # historique, sans lien avec Pollen) ; monté par UUID, jamais formaté par la config.
+  # nofail : un volume absent ou non formaté ne doit pas bloquer le boot.
+  fileSystems."/mnt/work" = {
+    device = "/dev/disk/by-uuid/648f3d2c-bda3-4f80-bfec-94b7cbf275f2";
+    fsType = "ext4";
+    options = [ "noatime" "nofail" "x-systemd.device-timeout=10s" ];
+  };
+
+  systemd.services.workvol-perms = {
+    description = "Give the agent user ownership of the work volume";
+    after = [ "mnt-work.mount" ];
+    bindsTo = [ "mnt-work.mount" ];
+    wantedBy = [ "mnt-work.mount" ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      chown hermes:hermes /mnt/work
+      chmod 755 /mnt/work
+    '';
+  };
 }
