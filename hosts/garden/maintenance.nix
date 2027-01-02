@@ -248,4 +248,35 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise unique n°2 (2027-01-02) : le conteneur Pi-hole tourne mais ne sert plus le DNS
+  # (`compose up` ne recree pas un conteneur deja "Running"). Rapport lisible par Hermes + `docker restart`.
+  systemd.services.garden-recover2-20270102 = {
+    description = "Diagnostic Docker + restart Pi-hole/unbound (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.iptables ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      stamp=/var/lib/garden-recover2-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/docker-report.txt
+      {
+        echo "== avant"; date
+        docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1
+        echo "== pihole logs"; docker logs --tail 25 pihole 2>&1
+        echo "== unbound logs"; docker logs --tail 10 unbound 2>&1
+        echo "== dig local"; dig +time=3 +tries=1 google.com @127.0.0.1 2>&1 | tail -3
+        docker restart unbound pihole 2>&1
+        sleep 25
+        echo "== apres"; date
+        docker ps -a --format '{{.Names}}\t{{.Status}}' 2>&1
+        dig +time=3 +tries=1 music.lena.sh @127.0.0.1 2>&1 | tail -4
+        df -h /mnt/storage2 | tail -1
+        docker system df 2>&1
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
