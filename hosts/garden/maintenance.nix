@@ -399,4 +399,33 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise n°8 (unique) : un ancien reseau Docker (bridge DOWN) garde le meme sous-reseau
+  # 172.19.0.0/16 que le reseau actuel de Pi-hole et capte le trafic DNS. On supprime les reseaux inutilises.
+  systemd.services.garden-recover8-20270102 = {
+    description = "Purge des reseaux Docker orphelins (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.iproute2 ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 300; };
+    script = ''
+      set +e
+      stamp=/var/lib/garden-recover8-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/prune-report.txt
+      {
+        date
+        echo "== avant"; ip route | grep 172.19
+        docker network prune -f 2>&1
+        sleep 5
+        echo "== apres"; ip route | grep 172.19; ip -br link | grep -c 'NO-CARRIER'
+        docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'pihole|unbound'
+        echo "== dig via IP tailnet"; dig +time=4 +tries=1 +short music.lena.sh @100.95.31.43 2>&1
+        ip=$(docker inspect pihole --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' | cut -d' ' -f1)
+        echo "== dig via conteneur $ip"; dig +time=4 +tries=1 +short music.lena.sh @$ip 2>&1
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
