@@ -459,4 +459,29 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise n°10 (unique) : pont orphelin br-8a761ef6ec4b (sans reseau Docker) qui capte 172.19.0.0/16.
+  systemd.services.garden-recover10-20270102 = {
+    description = "Suppression du pont orphelin br-8a761ef6ec4b (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.iproute2 ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      set +e
+      stamp=/var/lib/garden-recover10-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/delbr-report.txt
+      {
+        date
+        ip link del br-8a761ef6ec4b 2>&1
+        ip route get 172.19.0.3
+        sleep 2
+        dig +time=4 +tries=1 +short music.lena.sh @100.95.31.43 2>&1
+        dig +time=4 +tries=1 +short google.com @100.95.31.43 2>&1
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
