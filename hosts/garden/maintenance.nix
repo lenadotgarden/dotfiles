@@ -428,4 +428,35 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise n°9 (unique) : identifier et retirer le reseau qui double le sous-reseau 172.19.0.0/16.
+  systemd.services.garden-recover9-20270102 = {
+    description = "Reseau Docker en double 172.19.0.0/16 (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.iproute2 ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 300; };
+    script = ''
+      set +e
+      stamp=/var/lib/garden-recover9-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/dupnet-report.txt
+      {
+        date
+        echo "== reseaux"
+        for n in $(docker network ls -q); do
+          docker network inspect $n --format '{{.Id | printf "%.12s"}} {{.Name}} subnet={{range .IPAM.Config}}{{.Subnet}} {{end}} conteneurs={{range $k,$v := .Containers}}{{$v.Name}} {{end}}'
+        done
+        echo "== route get"; ip route get 172.19.0.3
+        echo "== suppression de 8a761ef6ec4b"
+        docker network inspect 8a761ef6ec4b --format '{{.Name}} -> {{len .Containers}} conteneur(s)' 2>&1
+        docker network rm 8a761ef6ec4b 2>&1
+        sleep 3
+        ip route | grep 172.19
+        echo "== dig"; dig +time=4 +tries=1 +short music.lena.sh @100.95.31.43 2>&1
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
