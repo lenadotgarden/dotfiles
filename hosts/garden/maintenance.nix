@@ -279,4 +279,37 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise unique n°3 (2027-01-02) : diagnostic reseau du DNS (port 53) + droits des donnees
+  # Readeck/Suwayomi recreees en root. Rapport dans ~hermes/net-report.txt.
+  systemd.services.garden-recover3-20270102 = {
+    description = "Diagnostic reseau DNS + droits donnees (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.iptables pkgs.iproute2 pkgs.gnugrep pkgs.systemd ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      stamp=/var/lib/garden-recover3-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/net-report.txt
+      {
+        date
+        echo "== docker port pihole"; docker port pihole 2>&1
+        echo "== pihole network"; docker inspect pihole --format '{{json .NetworkSettings.Networks}}' 2>&1 | cut -c1-600
+        echo "== ss 53"; ss -lunp 2>&1 | grep ':53 '; ss -ltnp 2>&1 | grep ':53 '
+        echo "== nat 53"; iptables -t nat -S 2>&1 | grep -E 'dpt:53|--dport 53' 
+        echo "== DOCKER-USER"; iptables -S DOCKER-USER 2>&1
+        echo "== INPUT 53"; iptables -S INPUT 2>&1 | grep -E '53|DROP|REJECT' | head
+        echo "== dig via container ip"
+        ip=$(docker inspect pihole --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>&1); echo "$ip"
+        for i in $ip; do dig +time=3 +tries=1 music.lena.sh @$i 2>&1 | tail -3; done
+        echo "== firewall unit log"; journalctl -u garden-docker-firewall -n 12 --no-pager 2>&1 | cut -c1-200
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      # droits des donnees recreees en root (conteneurs en uid 10000)
+      chown -R 10000:10000 /mnt/storage2/.garden-data/readeck /mnt/storage2/.garden-data/suwayomi 2>/dev/null || true
+      docker restart readeck-readeck-1 suwayomi-suwayomi-1 >/dev/null 2>&1 || true
+      touch "$stamp"
+    '';
+  };
 }
