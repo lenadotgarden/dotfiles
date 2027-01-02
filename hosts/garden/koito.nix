@@ -20,6 +20,7 @@ let
           driver: journald
         ports:
           - "172.30.0.1:${toString port}:4110"
+          - "100.95.31.43:${toString port}:4110"
         volumes:
           - ${dataDir}/config:/etc/koito:rw
         environment:
@@ -29,7 +30,7 @@ let
           - KOITO_DISABLE_MUSICBRAINZ=true
           - KOITO_DEFAULT_USERNAME=admin
           - KOITO_DEFAULT_PASSWORD=''${KOITO_ADMIN_PASSWORD}
-          - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port}
+          - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port},100.95.31.43:${toString port},${hostname}:${toString port}
    '';
 in
 {
@@ -68,7 +69,7 @@ in
 
   systemd.services.koito = {
     description = "Koito (docker compose)";
-    after = [ "docker.service" "koito-secret.service" "garden-docker-network.service" "mnt-storage2.mount" ];
+    after = [ "tailscaled.service" "docker.service" "koito-secret.service" "garden-docker-network.service" "mnt-storage2.mount" ];
     requires = [ "docker.service" "koito-secret.service" ];
     unitConfig.RequiresMountsFor = [ "/mnt/storage2" ];
     wantedBy = [ "multi-user.target" ];
