@@ -368,4 +368,35 @@ in
       touch "$stamp"
     '';
   };
+
+  # Reprise n°7 (unique) : le bridge Docker de Pi-hole/unbound ne route plus (host unreachable vers
+  # 172.19.0.x). On recree conteneurs + reseau, puis on rapporte.
+  systemd.services.garden-recover7-20270102 = {
+    description = "Recreation Pi-hole/unbound et de leur reseau (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.systemd ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; TimeoutStartSec = 300; };
+    script = ''
+      set +e
+      stamp=/var/lib/garden-recover7-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/recreate-report.txt
+      {
+        date
+        net=$(docker inspect pihole --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | cut -d' ' -f1)
+        echo "reseau: $net"
+        systemctl stop garden-compose-pihole.service
+        docker rm -f pihole unbound 2>&1
+        [ -n "$net" ] && docker network rm "$net" 2>&1
+        systemctl start garden-compose-pihole.service 2>&1
+        sleep 30
+        docker ps --format '{{.Names}}\t{{.Status}}' | grep -E 'pihole|unbound'
+        echo "== dig"; dig +time=4 +tries=1 +short music.lena.sh @127.0.0.1 2>&1
+        dig +time=4 +tries=1 +short google.com @127.0.0.1 2>&1
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
