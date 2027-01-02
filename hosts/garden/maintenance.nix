@@ -230,4 +230,22 @@ in
     wantedBy = [ "timers.target" ];
     timerConfig = { OnBootSec = "5min"; OnUnitActiveSec = "20min"; };
   };
+
+  # Reprise unique (2027-01-02) : apres la panne disque/Docker, Pi-hole (DNS), Grist et Teable
+  # ne repondent plus. Relance une seule fois (tampon dans /var/lib) puis ne fait plus rien.
+  systemd.services.garden-recover-20270102 = {
+    description = "Relance unique de Pi-hole, Grist et Teable apres la panne Docker";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ pkgs.systemd pkgs.coreutils ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      stamp=/var/lib/garden-recover-20270102.done
+      [ -e "$stamp" ] && exit 0
+      systemctl restart garden-compose-pihole.service || true
+      sleep 20
+      systemctl restart grist.service teable.service || true
+      touch "$stamp"
+    '';
+  };
 }
