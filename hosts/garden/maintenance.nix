@@ -484,4 +484,30 @@ in
       touch "$stamp"
     '';
   };
+
+  # Diagnostic n°11 (unique) : enregistrements DNS locaux de Pi-hole et filtre IP de Traefik.
+  systemd.services.garden-recover11-20270102 = {
+    description = "Diagnostic DNS locaux + filtre Traefik (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.gnugrep pkgs.findutils ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      set +e
+      stamp=/var/lib/garden-recover11-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/dnsrec-report.txt
+      {
+        date
+        echo "== pihole dns.hosts"; docker exec pihole pihole-FTL --config dns.hosts 2>&1
+        echo "== pihole cname"; docker exec pihole pihole-FTL --config dns.cnameRecords 2>&1
+        echo "== pihole conf.d"; docker exec pihole sh -c 'ls /etc/dnsmasq.d 2>/dev/null; cat /etc/dnsmasq.d/*.conf 2>/dev/null' 2>&1 | head -20
+        echo "== traefik dynamic (fichiers)"; ls -la /srv/garden/traefik/dynamic 2>&1
+        echo "== middleware netbird-only"; grep -rn -B2 -A8 "netbird-only:" /srv/garden/traefik 2>/dev/null | grep -vE "password|secret|key" | head -30
+        echo "== route music"; grep -rln "music.lena.sh" /srv/garden/traefik/dynamic 2>/dev/null
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
