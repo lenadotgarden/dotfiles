@@ -30,7 +30,7 @@ let
           - KOITO_DISABLE_MUSICBRAINZ=true
           - KOITO_DEFAULT_USERNAME=admin
           - KOITO_DEFAULT_PASSWORD=''${KOITO_ADMIN_PASSWORD}
-          - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port},100.95.31.43:${toString port},${hostname}:${toString port}
+          - KOITO_ALLOWED_HOSTS=${hostname},172.30.0.1:${toString port},garden.tail6e9c9b.ts.net:8448,100.95.31.43:${toString port},${hostname}:${toString port}
    '';
 in
 {
@@ -162,4 +162,26 @@ in
       ''} /srv/garden/traefik/dynamic/koito.yml
     fi
   '';
+
+  # HTTPS pour les clients mobiles (Mornye refuse http hors reseau local) :
+  # `tailscale serve` termine le TLS (certificat MagicDNS) et proxy vers Koito.
+  # Adresse : https://garden.tail6e9c9b.ts.net:8448
+  systemd.services.koito-tailscale-serve = {
+    description = "Koito HTTPS front (tailscale serve :8448 -> 172.30.0.1:${toString port})";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tailscaled.service" "network-online.target" "koito.service" ];
+    wants = [ "tailscaled.service" "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = 300;
+      ExecStart = pkgs.writeShellScript "koito-tailscale-serve" ''
+        set -eu
+        ts=${config.services.tailscale.package}/bin/tailscale
+        for _ in $(seq 1 60); do $ts status >/dev/null 2>&1 && break; sleep 1; done
+        exec ${pkgs.coreutils}/bin/timeout 45 $ts serve --bg --yes --https=8448 http://172.30.0.1:${toString port}
+      '';
+    };
+  };
 }
