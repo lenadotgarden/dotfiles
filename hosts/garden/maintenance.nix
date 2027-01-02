@@ -312,4 +312,31 @@ in
       touch "$stamp"
     '';
   };
+
+  # Diagnostic n°4 (unique) : pourquoi Pi-hole (FTL) ne repond pas au DNS.
+  systemd.services.garden-recover4-20270102 = {
+    description = "Diagnostic FTL Pi-hole (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.systemd ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      stamp=/var/lib/garden-recover4-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/ftl-report.txt
+      {
+        date
+        echo "== FTL.log"; docker exec pihole tail -n 40 /var/log/pihole/FTL.log 2>&1 | cut -c1-220
+        echo "== listeners"; docker exec pihole sh -c 'ss -lunp 2>/dev/null || netstat -lunp 2>/dev/null' 2>&1 | head
+        echo "== upstreams"; docker exec pihole pihole-FTL --config dns.upstreams 2>&1; docker exec pihole pihole-FTL --config dns.interface 2>&1; docker exec pihole pihole-FTL --config dns.listeningMode 2>&1
+        echo "== dig dans le conteneur"; docker exec pihole dig +time=3 +tries=1 google.com @127.0.0.1 2>&1 | tail -4
+        echo "== unbound ip"; docker inspect unbound --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>&1
+        for i in $(docker inspect unbound --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'); do dig +time=3 +tries=1 google.com @$i 2>&1 | tail -3; done
+        echo "== stats"; docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' 2>&1 | head -30
+        uptime
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
