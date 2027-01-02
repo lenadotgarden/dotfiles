@@ -352,4 +352,25 @@ in
       Persistent = true;
     };
   };
+
+  # Acces HTTPS direct a Navidrome via Tailscale (independant de Traefik/music.lena.sh) :
+  # https://garden.tail6e9c9b.ts.net:8449
+  systemd.services.navidrome-tailscale-serve = {
+    description = "Navidrome HTTPS front (tailscale serve :8449 -> 127.0.0.1:4533)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tailscaled.service" "network-online.target" "navidrome.service" ];
+    wants = [ "tailscaled.service" "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = 300;
+      ExecStart = pkgs.writeShellScript "navidrome-tailscale-serve" ''
+        set -eu
+        ts=${config.services.tailscale.package}/bin/tailscale
+        for _ in $(seq 1 60); do $ts status >/dev/null 2>&1 && break; sleep 1; done
+        exec ${pkgs.coreutils}/bin/timeout 45 $ts serve --bg --yes --https=8449 http://127.0.0.1:4533
+      '';
+    };
+  };
 }
