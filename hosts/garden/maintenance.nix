@@ -341,15 +341,16 @@ in
   };
 
   # Diagnostic n°5 (unique) : unbound ne repond pas.
-  systemd.services.garden-recover5-20270102 = {
+  systemd.services.garden-recover6-20270102 = {
     description = "Diagnostic unbound (unique)";
     wantedBy = [ "multi-user.target" ];
     after = [ "docker.service" ];
     path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.iptables ];
     serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
     script = ''
-      stamp=/var/lib/garden-recover5-20270102.done
+      stamp=/var/lib/garden-recover6-20270102.done
       [ -e "$stamp" ] && exit 0
+      set +e
       out=/var/lib/hermes/unbound-report.txt
       {
         date
