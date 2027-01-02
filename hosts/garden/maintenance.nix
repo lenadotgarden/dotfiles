@@ -339,4 +339,32 @@ in
       touch "$stamp"
     '';
   };
+
+  # Diagnostic n°5 (unique) : unbound ne repond pas.
+  systemd.services.garden-recover5-20270102 = {
+    description = "Diagnostic unbound (unique)";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package pkgs.coreutils pkgs.dnsutils pkgs.gnugrep pkgs.iptables ];
+    serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
+    script = ''
+      stamp=/var/lib/garden-recover5-20270102.done
+      [ -e "$stamp" ] && exit 0
+      out=/var/lib/hermes/unbound-report.txt
+      {
+        date
+        echo "== logs"; docker logs --tail 30 unbound 2>&1 | cut -c1-220
+        echo "== inspect"; docker inspect unbound --format 'image={{.Config.Image}} cmd={{.Config.Cmd}} entry={{.Config.Entrypoint}} ports={{.NetworkSettings.Ports}} health={{json .State.Health}}' 2>&1 | cut -c1-500
+        echo "== processus"; docker top unbound 2>&1
+        echo "== ecoute"; docker exec unbound sh -c 'netstat -lunt 2>/dev/null || ss -lunt 2>/dev/null || cat /proc/net/udp' 2>&1 | head -12
+        echo "== conf"; docker exec unbound sh -c 'ls /opt/unbound/etc/unbound/ 2>/dev/null; grep -E "port|interface|access-control" /opt/unbound/etc/unbound/unbound.conf 2>/dev/null' 2>&1 | head -15
+        echo "== dig interne"; docker exec unbound sh -c 'drill -p 53 google.com @127.0.0.1 2>&1 | tail -5; drill -p 5335 google.com @127.0.0.1 2>&1 | tail -3' 2>&1
+        echo "== sortie internet depuis unbound"; docker exec unbound sh -c 'drill google.com @1.1.1.1 2>&1 | tail -3' 2>&1
+        echo "== nat masquerade"; iptables -t nat -S POSTROUTING 2>&1 | grep -E '172.19|MASQ' | head -5
+        echo "== FORWARD"; iptables -S FORWARD 2>&1 | head -12
+      } > "$out.tmp" 2>&1
+      chown hermes:hermes "$out.tmp"; chmod 644 "$out.tmp"; mv "$out.tmp" "$out"
+      touch "$stamp"
+    '';
+  };
 }
